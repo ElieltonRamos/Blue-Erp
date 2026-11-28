@@ -29,6 +29,10 @@ export class ModalUpdateBasicProduct {
   productionLocationOptions: { code: string; name: string }[] = [];
   categories: Category[] = [];
 
+  promoPrice: number | null = null;
+  promoStartsAt: string = '';
+  promoEndsAt: string = '';
+
   unitOptions = ['UN', 'KG', 'LT', 'MT', 'CX', 'ML', 'GR', 'DZ'];
 
   csosnOptions = [
@@ -59,6 +63,9 @@ export class ModalUpdateBasicProduct {
     if (this.product.extraCosts == null) {
       this.product.extraCosts = 0;
     }
+    this.promoPrice = this.product.promoPrice;
+    this.promoStartsAt = this.toInputValue(this.product.promoStartsAt);
+    this.promoEndsAt = this.toInputValue(this.product.promoEndsAt);
   }
 
   loadProductionLocations() {
@@ -107,6 +114,12 @@ export class ModalUpdateBasicProduct {
       return;
     }
 
+    const promoError = this.validatePromo();
+    if (promoError) {
+      this.notification.error(promoError);
+      return;
+    }
+
     const updateDto: UpdateProductDTO = {
       name: this.product.name,
       code: this.product.code,
@@ -124,6 +137,9 @@ export class ModalUpdateBasicProduct {
       productionLocation: this.product.productionLocation,
       active: this.product.active,
       productType: this.editableProductType,
+      promoPrice: this.promoPrice,
+      promoStartsAt: this.promoPrice !== null ? this.toIsoWithOffset(this.promoStartsAt) : null,
+      promoEndsAt: this.promoPrice !== null ? this.toIsoWithOffset(this.promoEndsAt) : null,
     };
 
     this.productService.update(this.product.id, updateDto).subscribe({
@@ -158,5 +174,30 @@ export class ModalUpdateBasicProduct {
 
   get hasComposition(): boolean {
     return this.editableProductType === 'MANUFACTURED' || this.editableProductType === 'SEMI_MANUFACTURED';
+  }
+
+  validatePromo(): string | null {
+    if (this.promoPrice === null) return null;
+    if (this.promoPrice < 0) return 'O preço promocional não pode ser negativo';
+    if (!this.promoStartsAt || !this.promoEndsAt) return 'Informe o início e o fim da promoção';
+    if (this.promoEndsAt <= this.promoStartsAt) return 'O fim da promoção deve ser depois do início';
+    return null;
+  }
+
+  clearPromo() {
+    this.promoPrice = null;
+    this.promoStartsAt = '';
+    this.promoEndsAt = '';
+  }
+
+  // ISO (UTC) da API -> valor do input datetime-local, em -03:00
+  private toInputValue(iso: string | null): string {
+    if (!iso) return '';
+    return new Date(new Date(iso).getTime() - 3 * 60 * 60 * 1000).toISOString().slice(0, 16);
+  }
+
+  // Valor do input datetime-local -> ISO 8601 com fuso -03:00
+  private toIsoWithOffset(value: string): string | null {
+    return value ? `${value}:00-03:00` : null;
   }
 }

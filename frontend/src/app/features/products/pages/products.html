@@ -51,6 +51,14 @@
           <i class="fas fa-tags"></i>
           Categorias
         </button>
+
+        <button
+          (click)="changeMenuContext('optionGroups')"
+          [attr.class]="menuContext === 'optionGroups' ? classBtnSelected : classBtnUnselected"
+        >
+          <i class="fas fa-list-check"></i>
+          Grupos de Opções
+        </button>
       </div>
     </div>
 
@@ -65,6 +73,8 @@
       <app-list-primary-material />
     } @else if (menuContext === 'category') {
       <app-category />
+    } @else if (menuContext === 'optionGroups') {
+      <app-option-groups />
     }
   </div>
 </div>

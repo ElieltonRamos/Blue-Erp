@@ -5,10 +5,11 @@ import { ListProducts } from '../components/list-products/list-products';
 import { CreatePrimaryMaterial } from '../components/primary-material/create-primary-material';
 import { ListPrimaryMaterial } from '../components/list-primary-material/list-primary-material';
 import { CategoryComponent } from '../components/category/category';
+import { OptionGroups } from '../components/option-groups/option-groups';
 
 @Component({
   selector: 'app-products',
-  imports: [CreateProduct, ListProducts, CreatePrimaryMaterial, ListPrimaryMaterial, CategoryComponent],
+  imports: [CreateProduct, ListProducts, CreatePrimaryMaterial, ListPrimaryMaterial, CategoryComponent, OptionGroups],
   templateUrl: './products.html',
 })
 export class Products {
