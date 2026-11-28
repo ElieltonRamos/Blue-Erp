@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { PaginatorComponent } from '../../../../shared/paginator/paginator.component';
 import { ModalUpdateBasicProduct } from '../modal-update-basic-product/modal-update-basic-product';
 import { ModalUpdateMaterialsProduct } from '../modal-update-materials-product/modal-update-materials-product';
-import { ModalUpdatePreparationProduct } from '../modal-update-preparation-product/modal-update-preparation-product';
+import { ModalProductOnlineMenu } from '../modal-product-online-menu/modal-product-online-menu';
 import { ProductService } from '../../services/product.service';
 import { alertConfirm } from '../../../../shared/alerts/custom-alerts';
 import { NotificationService } from '../../../../shared/toastr/notification.service';
@@ -12,14 +12,7 @@ import { FilterProductParams, Product, ProductType } from '../../types/product';
 
 @Component({
   selector: 'app-list-products',
-  imports: [
-    CommonModule,
-    FormsModule,
-    PaginatorComponent,
-    ModalUpdateBasicProduct,
-    ModalUpdateMaterialsProduct,
-    ModalUpdatePreparationProduct,
-  ],
+  imports: [CommonModule, FormsModule, PaginatorComponent, ModalUpdateBasicProduct, ModalUpdateMaterialsProduct, ModalProductOnlineMenu],
   templateUrl: './list-products.html',
 })
 export class ListProducts {
@@ -34,7 +27,7 @@ export class ListProducts {
   totalItems: number = 0;
   showModalBasic: boolean = false;
   showModalMaterials: boolean = false;
-  showModalPreparation: boolean = false;
+  showModalOnlineMenu: boolean = false;
   editProduct: Product | null = null;
 
   searchTerm: string = '';
@@ -165,8 +158,8 @@ export class ListProducts {
     this.loadProducts();
   }
 
-  closeModalPreparation() {
-    this.showModalPreparation = false;
+  closeModalOnlineMenu() {
+    this.showModalOnlineMenu = false;
     this.editProduct = null;
     this.loadProducts();
   }
@@ -181,9 +174,9 @@ export class ListProducts {
     this.showModalMaterials = true;
   }
 
-  openModalPreparation(product: Product) {
+  openModalOnlineMenu(product: Product) {
     this.editProduct = product;
-    this.showModalPreparation = true;
+    this.showModalOnlineMenu = true;
   }
 
   hasComposition(productType: ProductType | string): boolean {

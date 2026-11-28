@@ -1,309 +1,253 @@
-<div class="fixed inset-0 flex items-center justify-center z-50 p-4" style="background-color: rgba(0, 0, 0, 0.85)">
-  <div
-    class="rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto"
-    style="background: var(--color-surface); border: 0.5px solid var(--color-border)"
-  >
+<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
+  <div class="bg-surface border border-border rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
     <!-- Header -->
-    <div
-      class="p-6 rounded-t-2xl sticky top-0 z-10"
-      style="background: var(--color-base); border-bottom: 0.5px solid var(--color-border)"
-    >
-      <h2 class="text-2xl font-bold" style="color: var(--color-text-primary)">Editar Composição do Produto</h2>
-      <p class="text-sm mt-1" style="color: var(--color-text-secondary)">Produto #{{ product.id }} - {{ product.name }}</p>
+    <div class="bg-base border-b border-border p-6 rounded-t-2xl sticky top-0 z-10">
+      <h2 class="text-2xl font-bold text-text-primary">Editar Composição e Preparo</h2>
+      <p class="text-text-secondary text-sm mt-1">Produto #{{ product().id }} - {{ product().name }}</p>
     </div>
 
-    <!-- Body -->
-    <div class="p-6 space-y-4">
-      <!-- Totalizadores -->
-      <div class="grid grid-cols-2 gap-4 mb-4">
-        <div class="rounded-lg p-4" style="background: rgba(74, 111, 165, 0.12); border: 0.5px solid rgba(74, 111, 165, 0.4)">
-          <div class="text-sm font-medium mb-1" style="color: var(--color-info)">Total de Itens</div>
-          <div class="text-2xl font-bold" style="color: var(--color-text-primary)">
-            {{ composition.length }}
+    <div class="p-6 space-y-8">
+      <!-- ===================== COMPOSIÇÃO ===================== -->
+      <section class="space-y-4">
+        <div class="grid grid-cols-2 gap-4">
+          <div class="rounded-lg p-4 bg-info/10 border border-info/40">
+            <div class="text-sm font-medium mb-1 text-info">Total de Itens</div>
+            <div class="text-2xl font-bold text-text-primary">{{ composition().length }}</div>
+          </div>
+          <div class="rounded-lg p-4 bg-success/10 border border-success/40">
+            <div class="text-sm font-medium mb-1 text-success">Custo Total</div>
+            <div class="text-2xl font-bold text-text-primary">{{ formatCurrency(totalCost()) }}</div>
           </div>
         </div>
-        <div class="rounded-lg p-4" style="background: rgba(61, 122, 86, 0.12); border: 0.5px solid rgba(61, 122, 86, 0.4)">
-          <div class="text-sm font-medium mb-1" style="color: #4ade80">Custo Total</div>
-          <div class="text-2xl font-bold" style="color: var(--color-text-primary)">
-            {{ formatCurrency(getTotalCost()) }}
-          </div>
-        </div>
-      </div>
 
-      <h3 class="text-lg font-semibold flex items-center gap-2" style="color: var(--color-fiscal)">
-        <span style="width: 4px; height: 20px; background: var(--color-fiscal); border-radius: 2px; display: inline-block"></span>
-        Itens da Composição
-      </h3>
+        <h3 class="text-lg font-semibold text-fiscal flex items-center gap-2">
+          <span class="w-1 h-5 bg-fiscal rounded"></span>
+          Itens da Composição
+        </h3>
 
-      <!-- Lista de itens -->
-      <div class="space-y-2">
-        @for (item of composition; track $index) {
-          <div
-            class="flex items-center gap-4 p-4 rounded-lg"
-            style="background: rgba(255, 255, 255, 0.04); border: 0.5px solid var(--color-border)"
-          >
-            <div>
-              @if (isSubProductItem(item)) {
-                <span
-                  class="px-2 py-1 text-xs font-semibold rounded-full whitespace-nowrap"
-                  style="background: rgba(249, 115, 22, 0.2); color: #fdba74"
-                  >Semipronto</span
-                >
+        <div class="space-y-2">
+          @for (item of composition(); track $index) {
+            <div class="flex items-center gap-4 p-4 rounded-lg bg-white/5 border border-border">
+              @if (item.subProductId) {
+                <span class="px-2 py-1 text-xs font-semibold rounded-full whitespace-nowrap bg-orange-500/20 text-orange-300">
+                  Semipronto
+                </span>
               } @else {
-                <span
-                  class="px-2 py-1 text-xs font-semibold rounded-full whitespace-nowrap"
-                  style="background: rgba(74, 111, 165, 0.2); color: #93c5fd"
-                  >Mat-Prima</span
-                >
+                <span class="px-2 py-1 text-xs font-semibold rounded-full whitespace-nowrap bg-info/20 text-blue-300">
+                  Mat-Prima
+                </span>
               }
-            </div>
-            <div class="flex-1">
-              <span class="font-medium" style="color: var(--color-text-primary)">{{ item.materialName }}</span>
-            </div>
-            <div class="text-sm" style="color: var(--color-text-secondary)">
-              Qtd:
-              <span class="font-bold" style="color: var(--color-text-primary)">{{ item.quantity }}</span>
-            </div>
-            <div class="text-sm" style="color: var(--color-text-secondary)">
-              Custo Unit:
-              <span class="font-bold" style="color: #4ade80">{{ formatCurrency(item.unitCost || 0) }}</span>
-            </div>
-            <div class="text-sm" style="color: var(--color-text-secondary)">
-              Total:
-              <span class="font-bold" style="color: #4ade80">{{ formatCurrency((item.unitCost || 0) * item.quantity) }}</span>
-            </div>
-            <button
-              (click)="removeCompositionItem($index)"
-              class="px-3 py-2 rounded-lg transition-colors"
-              style="background: rgba(155, 69, 69, 0.2); color: #f87171; border: none"
-              onmouseenter="this.style.background = 'rgba(155,69,69,0.35)'"
-              onmouseleave="this.style.background = 'rgba(155,69,69,0.2)'"
-            >
-              Remover
-            </button>
-          </div>
-        } @empty {
-          <p class="text-center py-8" style="color: var(--color-text-muted)">Nenhum item na composição. Adicione abaixo.</p>
-        }
-      </div>
 
-      <!-- Adicionar novo item -->
-      <div class="p-4 rounded-lg" style="background: rgba(255, 255, 255, 0.04); border: 0.5px solid rgba(168, 85, 247, 0.3)">
-        <h4 class="font-semibold mb-4" style="color: var(--color-text-primary)">Adicionar Item</h4>
+              <span class="flex-1 font-medium text-text-primary">{{ item.materialName }}</span>
 
-        <!-- Toggle tipo -->
-        <div class="flex gap-2 mb-4">
-          <button
-            type="button"
-            (click)="setItemType('material')"
-            class="flex-1 py-2 rounded-lg font-semibold text-sm transition-colors"
-            [ngStyle]="
-              isMaterialMode
-                ? { background: 'var(--color-accent)', color: '#fff', border: 'none' }
-                : {
-                    background: 'rgba(255,255,255,0.07)',
-                    color: 'var(--color-text-secondary)',
-                    border: 'none',
-                  }
-            "
-          >
-            Matéria-Prima
-          </button>
-          <button
-            type="button"
-            (click)="setItemType('sub_product')"
-            class="flex-1 py-2 rounded-lg font-semibold text-sm transition-colors"
-            [ngStyle]="
-              isSubProductMode
-                ? { background: 'var(--color-delivery)', color: '#fff', border: 'none' }
-                : {
-                    background: 'rgba(255,255,255,0.07)',
-                    color: 'var(--color-text-secondary)',
-                    border: 'none',
-                  }
-            "
-          >
-            Produto Semipronto
-          </button>
+              <div class="text-sm text-text-secondary">
+                Qtd: <span class="font-bold text-text-primary">{{ item.quantity }}</span>
+              </div>
+              <div class="text-sm text-text-secondary">
+                Custo Unit: <span class="font-bold text-success">{{ formatCurrency(item.unitCost || 0) }}</span>
+              </div>
+              <div class="text-sm text-text-secondary">
+                Total:
+                <span class="font-bold text-success">{{ formatCurrency((item.unitCost || 0) * item.quantity) }}</span>
+              </div>
+
+              <button
+                (click)="removeItem($index)"
+                class="px-3 py-2 rounded-lg bg-danger/20 text-danger hover:bg-danger/30 transition-colors"
+              >
+                Remover
+              </button>
+            </div>
+          } @empty {
+            <p class="text-text-muted text-center py-8">Nenhum item na composição. Adicione abaixo.</p>
+          }
         </div>
 
-        <div class="space-y-4">
-          <!-- Busca Matéria-Prima -->
-          @if (isMaterialMode) {
-            <div class="relative">
-              <input
-                type="text"
-                [(ngModel)]="searchTerm"
-                (ngModelChange)="onSearchChange()"
-                [ngModelOptions]="{ standalone: true }"
-                placeholder="Buscar matéria-prima por nome..."
-                class="w-full p-3 rounded-lg font-medium outline-none"
-                style="background: rgba(255, 255, 255, 0.92); color: #1a1a1f; border: 2px solid transparent"
-              />
-              @if (searchResults.length > 0) {
-                <div class="absolute z-10 w-full mt-1 rounded-lg shadow-lg max-h-60 overflow-y-auto" style="background: #fff">
-                  @for (material of searchResults; track material.id) {
-                    <button
-                      (click)="selectMaterial(material)"
-                      class="w-full text-left px-4 py-3 transition-colors"
-                      style="border-bottom: 0.5px solid #e5e7eb; color: #111827"
-                      onmouseenter="this.style.background = '#f5f3ff'"
-                      onmouseleave="this.style.background = ''"
-                    >
-                      <div class="font-medium" style="color: #111827">{{ material.name }}</div>
-                      <div class="text-sm flex justify-between" style="color: #6b7280">
-                        <span>Código: {{ material.code }}</span>
-                        <span class="font-semibold" style="color: #16a34a"
-                          >{{ formatCurrency(material.unitCost) }}/{{ material.unit }}</span
-                        >
-                      </div>
-                    </button>
-                  }
-                </div>
-              }
-              @if (isSearching) {
-                <div class="absolute right-3 top-1/2 -translate-y-1/2">
-                  <svg class="animate-spin h-5 w-5" style="color: var(--color-fiscal)" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path
-                      class="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                    ></path>
-                  </svg>
-                </div>
-              }
-            </div>
-            @if (selectedMaterial) {
-              <div
-                class="rounded-lg p-3"
-                style="background: rgba(74, 111, 165, 0.1); border: 0.5px solid rgba(74, 111, 165, 0.3)"
+        <!-- Adicionar item -->
+        <div class="p-4 rounded-lg bg-white/5 border border-fiscal/30 space-y-4">
+          <h4 class="text-text-primary font-semibold">Adicionar Item</h4>
+
+          <div class="flex gap-2">
+            @for (type of itemTypes; track type.value) {
+              <button
+                type="button"
+                (click)="setItemType(type.value)"
+                class="flex-1 py-2 rounded-lg font-semibold text-sm transition-colors"
+                [class]="itemType() === type.value ? type.activeClass + ' text-white' : 'bg-white/5 text-text-secondary'"
               >
-                <div class="text-sm mb-1" style="color: #93c5fd">Matéria-Prima Selecionada:</div>
-                <div class="font-semibold" style="color: var(--color-text-primary)">
-                  {{ selectedMaterial.name }}
-                </div>
-                <div class="text-sm" style="color: var(--color-text-secondary)">
-                  Custo: {{ formatCurrency(selectedMaterial.unitCost) }}/{{ selectedMaterial.unit }}
-                </div>
+                {{ type.label }}
+              </button>
+            }
+          </div>
+
+          <div class="relative">
+            <input
+              type="text"
+              [ngModel]="searchTerm()"
+              (ngModelChange)="onSearch($event)"
+              [placeholder]="
+                itemType() === 'material' ? 'Buscar matéria-prima por nome...' : 'Buscar produto semipronto por nome...'
+              "
+              class="w-full p-3 rounded-lg bg-white/95 text-gray-900 font-medium placeholder-gray-400 border-2 border-transparent focus:border-fiscal outline-none"
+            />
+
+            @if (results().length > 0) {
+              <div class="absolute z-10 w-full mt-1 rounded-lg shadow-lg max-h-60 overflow-y-auto bg-white">
+                @for (option of results(); track option.id) {
+                  <button
+                    (click)="select(option)"
+                    class="w-full text-left px-4 py-3 border-b border-gray-200 hover:bg-gray-100 transition-colors"
+                  >
+                    <div class="font-medium text-gray-900">{{ option.name }}</div>
+                    <div class="text-sm flex justify-between text-gray-500">
+                      <span>Código: {{ option.code }}</span>
+                      <span class="font-semibold text-green-600">{{ formatCurrency(option.unitCost) }}/{{ option.unit }}</span>
+                    </div>
+                  </button>
+                }
               </div>
             }
-          }
 
-          <!-- Busca Subproduto -->
-          @if (isSubProductMode) {
-            <div class="relative">
-              <input
-                type="text"
-                [(ngModel)]="subProductSearchTerm"
-                (ngModelChange)="onSubProductSearchChange()"
-                [ngModelOptions]="{ standalone: true }"
-                placeholder="Buscar produto semipronto por nome..."
-                class="w-full p-3 rounded-lg font-medium outline-none"
-                style="background: rgba(255, 255, 255, 0.92); color: #1a1a1f; border: 2px solid transparent"
-              />
-              @if (subProductSearchResults.length > 0) {
-                <div class="absolute z-10 w-full mt-1 rounded-lg shadow-lg max-h-60 overflow-y-auto" style="background: #fff">
-                  @for (product of subProductSearchResults; track product.id) {
-                    <button
-                      (click)="selectSubProduct(product)"
-                      class="w-full text-left px-4 py-3 transition-colors"
-                      style="border-bottom: 0.5px solid #e5e7eb; color: #111827"
-                      onmouseenter="this.style.background = '#fff7ed'"
-                      onmouseleave="this.style.background = ''"
-                    >
-                      <div class="font-medium" style="color: #111827">{{ product.name }}</div>
-                      <div class="text-sm flex justify-between" style="color: #6b7280">
-                        <span>Código: {{ product.code }}</span>
-                        <span class="font-semibold" style="color: #c2410c"
-                          >{{ formatCurrency(product.costPrice) }}/{{ product.unit }}</span
-                        >
-                      </div>
-                    </button>
-                  }
-                </div>
-              }
-              @if (isSearchingSubProduct) {
-                <div class="absolute right-3 top-1/2 -translate-y-1/2">
-                  <svg class="animate-spin h-5 w-5" style="color: var(--color-delivery)" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path
-                      class="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                    ></path>
-                  </svg>
-                </div>
-              }
-            </div>
-            @if (selectedSubProduct) {
-              <div
-                class="rounded-lg p-3"
-                style="background: rgba(249, 115, 22, 0.1); border: 0.5px solid rgba(249, 115, 22, 0.3)"
+            @if (isSearching()) {
+              <svg
+                class="animate-spin h-5 w-5 text-fiscal absolute right-3 top-1/2 -translate-y-1/2"
+                fill="none"
+                viewBox="0 0 24 24"
               >
-                <div class="text-sm mb-1" style="color: #fdba74">Semipronto Selecionado:</div>
-                <div class="font-semibold" style="color: var(--color-text-primary)">
-                  {{ selectedSubProduct.name }}
-                </div>
-                <div class="text-sm" style="color: var(--color-text-secondary)">
-                  Custo: {{ formatCurrency(selectedSubProduct.costPrice) }}/{{ selectedSubProduct.unit }}
-                </div>
-              </div>
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path
+                  class="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                ></path>
+              </svg>
             }
+          </div>
+
+          @if (selected(); as option) {
+            <div class="rounded-lg p-3 bg-info/10 border border-info/30">
+              <div class="text-sm mb-1 text-blue-300">
+                {{ itemType() === 'material' ? 'Matéria-Prima Selecionada:' : 'Semipronto Selecionado:' }}
+              </div>
+              <div class="font-semibold text-text-primary">{{ option.name }}</div>
+              <div class="text-sm text-text-secondary">Custo: {{ formatCurrency(option.unitCost) }}/{{ option.unit }}</div>
+            </div>
           }
 
-          <!-- Quantidade + Botão -->
           <div class="flex gap-4">
             <input
               type="number"
-              [(ngModel)]="newQuantity"
-              [ngModelOptions]="{ standalone: true }"
               step="1"
               min="0"
               placeholder="Quantidade"
-              class="flex-1 p-3 rounded-lg font-medium outline-none"
-              style="background: rgba(255, 255, 255, 0.92); color: #1a1a1f; border: 2px solid transparent"
+              [ngModel]="quantity()"
+              (ngModelChange)="quantity.set($event ?? 0)"
+              class="flex-1 p-3 rounded-lg bg-white/95 text-gray-900 font-medium placeholder-gray-400 border-2 border-transparent focus:border-fiscal outline-none"
             />
             <button
-              (click)="addCompositionItem()"
-              [disabled]="(isMaterialMode && !selectedMaterial) || (isSubProductMode && !selectedSubProduct) || !newQuantity"
-              class="px-6 py-3 rounded-lg font-semibold transition-colors text-white"
-              style="border: none"
-              [style.background]="
-                (isMaterialMode && !selectedMaterial) || (isSubProductMode && !selectedSubProduct) || !newQuantity
-                  ? 'var(--color-text-muted)'
-                  : 'var(--color-fiscal)'
-              "
+              (click)="addItem()"
+              [disabled]="!canAdd()"
+              class="px-6 py-3 rounded-lg font-semibold text-white bg-fiscal hover:opacity-90 transition-colors disabled:bg-text-muted disabled:cursor-not-allowed"
             >
               Adicionar
             </button>
           </div>
         </div>
-      </div>
+
+        <div class="flex justify-end">
+          <button
+            (click)="saveComposition()"
+            class="px-8 py-3 bg-fiscal hover:opacity-90 text-white rounded-lg font-semibold transition-colors"
+          >
+            Salvar Composição
+          </button>
+        </div>
+      </section>
+
+      <hr class="border-border" />
+
+      <!-- ===================== PREPARO ===================== -->
+      <section class="space-y-4">
+        <h3 class="text-lg font-semibold text-success flex items-center gap-2">
+          <span class="w-1 h-5 bg-success rounded"></span>
+          Passos de Preparo
+        </h3>
+
+        <div class="space-y-2">
+          @for (step of steps(); track $index) {
+            <div class="flex items-start gap-4 p-4 bg-white/5 rounded-lg border border-border">
+              <div class="flex items-center justify-center w-10 h-10 rounded-full bg-success/20 text-success font-bold shrink-0">
+                {{ step.order }}
+              </div>
+              <div class="flex-1 text-text-secondary">{{ step.description }}</div>
+              <div class="flex gap-2 shrink-0">
+                <button
+                  (click)="moveStep($index, -1)"
+                  [disabled]="$index === 0"
+                  class="px-2 py-1 bg-accent/20 text-info rounded hover:bg-accent/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  title="Mover para cima"
+                >
+                  ↑
+                </button>
+                <button
+                  (click)="moveStep($index, 1)"
+                  [disabled]="$index === steps().length - 1"
+                  class="px-2 py-1 bg-accent/20 text-info rounded hover:bg-accent/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  title="Mover para baixo"
+                >
+                  ↓
+                </button>
+                <button
+                  (click)="removeStep($index)"
+                  class="px-3 py-1 bg-danger/20 text-danger rounded hover:bg-danger/30 transition-colors"
+                  title="Remover"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          } @empty {
+            <p class="text-text-muted text-center py-8">Nenhum passo de preparo. Adicione abaixo.</p>
+          }
+        </div>
+
+        <div class="bg-white/5 p-4 rounded-lg border border-success/30">
+          <h4 class="text-text-primary font-semibold mb-4">Adicionar Passo</h4>
+          <div class="flex gap-4">
+            <textarea
+              [ngModel]="stepText()"
+              (ngModelChange)="stepText.set($event)"
+              placeholder="Descreva o passo do preparo..."
+              rows="3"
+              class="flex-1 p-3 rounded-lg bg-white/95 text-gray-900 font-medium placeholder-gray-400 border-2 border-transparent focus:border-success outline-none resize-none"
+            ></textarea>
+            <button
+              (click)="addStep()"
+              class="px-6 py-3 bg-success hover:bg-success/80 text-white rounded-lg font-semibold transition-colors self-start"
+            >
+              Adicionar
+            </button>
+          </div>
+        </div>
+
+        <div class="flex justify-end">
+          <button
+            (click)="savePreparation()"
+            class="px-8 py-3 bg-success hover:bg-success/80 text-white rounded-lg font-semibold transition-colors"
+          >
+            Salvar Modo de Preparo
+          </button>
+        </div>
+      </section>
     </div>
 
     <!-- Footer -->
-    <div
-      class="flex justify-end gap-3 p-6 rounded-b-2xl sticky bottom-0"
-      style="border-top: 0.5px solid var(--color-border); background: var(--color-base)"
-    >
+    <div class="flex justify-end p-6 border-t border-border bg-base rounded-b-2xl sticky bottom-0">
       <button
-        (click)="onCancel()"
-        class="px-6 py-3 rounded-lg font-semibold transition-colors duration-200 text-white"
-        style="background: var(--color-overlay); border: none"
-        onmouseenter="this.style.background = 'var(--color-border)'"
-        onmouseleave="this.style.background = 'var(--color-overlay)'"
+        (click)="onClose()"
+        class="px-6 py-3 bg-overlay hover:bg-border text-text-primary rounded-lg font-semibold transition-colors duration-200"
       >
-        Cancelar
-      </button>
-      <button
-        (click)="onSave()"
-        class="px-8 py-3 rounded-lg font-semibold transition-all duration-200 text-white"
-        style="background: var(--color-fiscal); border: none"
-        onmouseenter="this.style.background = '#7c3aed'"
-        onmouseleave="this.style.background = 'var(--color-fiscal)'"
-      >
-        Salvar Composição
+        Fechar
       </button>
     </div>
   </div>

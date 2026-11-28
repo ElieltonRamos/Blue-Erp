@@ -328,11 +328,11 @@
                     <button (click)="openModalMaterials(product)" class="action-btn bg-accent text-white hover:bg-accent-hover">
                       <span>Composição</span>
                     </button>
-
-                    <button (click)="openModalPreparation(product)" class="action-btn bg-fiscal text-white hover:opacity-90">
-                      <span>Preparo</span>
-                    </button>
                   }
+
+                  <button (click)="openModalOnlineMenu(product)" class="action-btn bg-fiscal text-white hover:opacity-90">
+                    <span>Cardápio</span>
+                  </button>
 
                   @if (product.active) {
                     <button (click)="toggleProductStatus(product)" class="action-btn bg-danger text-white hover:opacity-90">
@@ -381,6 +381,6 @@
   <app-modal-update-materials-product (closeModal)="closeModalMaterials()" [product]="editProduct" />
 }
 
-@if (showModalPreparation && editProduct) {
-  <app-modal-update-preparation-product (closeModal)="closeModalPreparation()" [product]="editProduct" />
+@if (showModalOnlineMenu && editProduct) {
+  <app-modal-product-online-menu (closeModal)="closeModalOnlineMenu()" [product]="editProduct" />
 }

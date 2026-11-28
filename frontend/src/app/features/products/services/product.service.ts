@@ -41,6 +41,7 @@ export class ProductService {
     if (filters?.active !== undefined) params = params.set('active', filters.active.toString());
     if (filters?.lowStock !== undefined) params = params.set('lowStock', filters.lowStock.toString());
     if (filters?.categoryId) params = params.set('categoryId', filters.categoryId.toString());
+    if (filters?.onlineVisible !== undefined) params = params.set('onlineVisible', filters.onlineVisible.toString());
 
     return this.client.get<PaginatedResponse<Product>>(this.apiUrl, { params });
   }
@@ -95,5 +96,15 @@ export class ProductService {
 
   delete(id: number): Observable<void> {
     return this.client.delete<void>(`${this.apiUrl}/${id}`);
+  }
+
+  uploadImage(id: number, file: File): Observable<Product> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.client.post<Product>(`${this.apiUrl}/${id}/image`, formData);
+  }
+
+  removeImage(id: number): Observable<Product> {
+    return this.client.delete<Product>(`${this.apiUrl}/${id}/image`);
   }
 }
