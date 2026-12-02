@@ -42,6 +42,28 @@ enum OrderStatus {
 enum OrderType {
   DINE_IN
   DELIVERY
+  PICKUP // retirada no local (pedido online)
+}
+
+// Andamento do pedido do cardápio online, o que o cliente vê na tela de
+// acompanhamento. Independente do OrderStatus do ERP (OPEN/CLOSED/PAID/CANCELED),
+// que continua mandando na cozinha, no fechamento e na venda.
+// Só pedidos online têm valor; os pedidos do ERP ficam com null.
+enum OnlineOrderStatus {
+  RECEIVED // enviado pelo cliente, aguardando aceite da loja
+  PREPARING // aceito, em preparo
+  OUT_FOR_DELIVERY // saiu para entrega (só delivery)
+  READY_FOR_PICKUP // pronto para retirada (só PICKUP)
+  COMPLETED // entregue/retirado; segue aguardando a conversão em venda
+  CANCELED // recusado ou cancelado pela loja (ver cancelReason)
+}
+
+// Forma de pagamento escolhida pelo cliente no cardápio online.
+// O pagamento acontece na entrega/retirada; aqui é só a intenção do cliente.
+enum OnlinePaymentType {
+  PIX
+  CARD
+  CASH
 }
 
 enum ProductionStatus {
@@ -249,6 +271,8 @@ model User {
   deletedAt           DateTime?      @map("deleted_at")
   orderItems          OrderItem[]    @relation("OrderItemOperator")
   commissionRate      Decimal?       @map("commission_rate") @db.Decimal(5, 2)
+  // Pedidos online que este usuário aceitou
+  acceptedOrders      Order[]        @relation("OrderAcceptedBy")
 
   @@index([role])
   @@index([active])
@@ -435,11 +459,15 @@ model Category {
 model Order {
   id                 Int         @id @default(autoincrement())
   type               OrderType
+  // Origem do pedido (bar, salão...). Pedidos do cardápio online usam um valor
+  // fixo (ex.: "ONLINE"), definido em constante no módulo orders.
   locationId         String      @map("location_id")
   customerName       String?
   table              String?
+  // Texto único. No online: "Rua, número - bairro (complemento)", montado pelo backend.
   address            String?
   status             OrderStatus @default(OPEN)
+  // No online: subtotal + deliveryFee.
   total              Decimal     @db.Decimal(10, 2)
   createdAt          DateTime    @default(now()) @map("created_at")
   updatedAt          DateTime    @updatedAt @map("updated_at")
@@ -450,38 +478,75 @@ model Order {
   closedByOperatorId Int?        @map("closed_by_operator_id") // novo campo
   closedByOperator   User?       @relation("OrderClosedBy", fields: [closedByOperatorId], references: [id])
   serviceCharge      Decimal     @default(0) @map("service_charge") @db.Decimal(10, 2)
-  items              OrderItem[]
-  tableRef           Table?
-  sale               Sale?
+
+  // ---- Pedido online (cardápio web). Tudo abaixo é null/0 nos pedidos do ERP ----
+
+  // UUID gerado pelo backend na criação. É o que o cliente usa para consultar o
+  // pedido (GET público), no lugar do id numérico, que é sequencial e adivinhável.
+  // Só existe no pedido online, então também serve para identificar que o pedido é online.
+  publicToken          String?            @unique @map("public_token") @db.VarChar(36)
+  // Andamento mostrado ao cliente (ver enum). Também identifica o pedido como online.
+  onlineStatus         OnlineOrderStatus? @map("online_status")
+  // Telefone do cliente, só dígitos com DDD. Dado pessoal: nunca logar.
+  customerPhone        String?            @map("customer_phone")
+  // Forma de pagamento escolhida e o nome exibido na hora do pedido (cópia do
+  // rótulo configurado na empresa, para não mudar se a configuração mudar depois).
+  paymentMethod        OnlinePaymentType? @map("payment_method")
+  paymentLabel         String?            @map("payment_label")
+  // Troco para quanto, só quando o pagamento é em dinheiro.
+  changeFor            Decimal?           @map("change_for") @db.Decimal(10, 2)
+  // Soma dos itens (com opções), sem a taxa de entrega.
+  subtotal             Decimal?           @db.Decimal(10, 2)
+  // Taxa de entrega cobrada neste pedido (cópia do valor vigente). 0 em retirada.
+  deliveryFee          Decimal            @default(0) @map("delivery_fee") @db.Decimal(10, 2)
+  // Quando a loja aceitou o pedido e quem aceitou. Só no aceite o pedido vai
+  // para a produção e a impressão.
+  acceptedAt           DateTime?          @map("accepted_at")
+  acceptedByOperatorId Int?               @map("accepted_by_operator_id")
+  acceptedByOperator   User?              @relation("OrderAcceptedBy", fields: [acceptedByOperatorId], references: [id])
+  // Motivo da recusa ou do cancelamento, exibido ao cliente.
+  cancelReason         String?            @map("cancel_reason") @db.VarChar(255)
+
+  items    OrderItem[]
+  tableRef Table?
+  sale     Sale?
 
   @@index([status])
   @@index([locationId])
   @@index([type])
   @@index([operatorId])
   @@index([closedByOperatorId])
+  @@index([acceptedByOperatorId])
   @@index([createdAt])
+  @@index([onlineStatus])
   @@map("orders")
 }
 
 model OrderItem {
-  id             Int               @id @default(autoincrement())
-  code           String
-  name           String
-  quantity       Decimal           @db.Decimal(10, 3)
-  unitPrice      Decimal           @map("unit_price") @db.Decimal(10, 2)
-  total          Decimal           @db.Decimal(10, 2)
-  kitchenReadyAt DateTime?         @map("kitchen_ready_at")
-  orderId        Int               @map("order_id")
-  order          Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId      Int               @map("product_id")
-  product        Product           @relation(fields: [productId], references: [id])
-  productions    OrderProduction[]
-  serviceCharge  Decimal           @default(0) @map("service_charge") @db.Decimal(10, 2)
-  operatorId     Int?              @map("operator_id")
-  operator       User?             @relation("OrderItemOperator", fields: [operatorId], references: [id])
-  observation    String?
-  createdAt      DateTime          @default(now()) @map("created_at")
-  updatedAt      DateTime          @updatedAt @map("updated_at")
+  id              Int               @id @default(autoincrement())
+  code            String
+  name            String
+  quantity        Decimal           @db.Decimal(10, 3)
+  // No online: preço do produto (com promoção vigente) + soma das opções escolhidas,
+  // para os totais, o fechamento e a venda continuarem funcionando como hoje.
+  unitPrice       Decimal           @map("unit_price") @db.Decimal(10, 2)
+  total           Decimal           @db.Decimal(10, 2)
+  kitchenReadyAt  DateTime?         @map("kitchen_ready_at")
+  orderId         Int               @map("order_id")
+  order           Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId       Int               @map("product_id")
+  product         Product           @relation(fields: [productId], references: [id])
+  productions     OrderProduction[]
+  serviceCharge   Decimal           @default(0) @map("service_charge") @db.Decimal(10, 2)
+  operatorId      Int?              @map("operator_id")
+  operator        User?             @relation("OrderItemOperator", fields: [operatorId], references: [id])
+  observation     String?
+  // Opções escolhidas pelo cliente (só no pedido online), copiadas no momento do
+  // pedido para o histórico não mudar se o cadastro mudar. Formato:
+  // [{ optionId, materialId, name, quantity, price }]  (price = por unidade)
+  selectedOptions Json?             @map("selected_options")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
 
   @@index([orderId])
   @@index([productId])
