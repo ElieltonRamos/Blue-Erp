@@ -1,26 +1,26 @@
 import { Injectable } from '@nestjs/common';
-import { CreateOnlineMenuDto } from './dto/create-online-menu.dto';
-import { UpdateOnlineMenuDto } from './dto/update-online-menu.dto';
+import { PublicMenuDto } from './dto/public-menu.dto';
+import { OnlineCatalogService } from './online-catalog.service';
+import { OnlineStoreService } from './online-store.service';
 
 @Injectable()
 export class OnlineMenuService {
-  create(createOnlineMenuDto: CreateOnlineMenuDto) {
-    return 'This action adds a new onlineMenu';
-  }
+  constructor(
+    private readonly store: OnlineStoreService,
+    private readonly catalog: OnlineCatalogService,
+  ) {}
 
-  findAll() {
-    return `This action returns all onlineMenu`;
-  }
+  /**
+   * Cardápio público completo: loja e categorias com produtos.
+   * 404 se a empresa não existir ou o cardápio estiver desativado (vem do OnlineStoreService).
+   */
+  async getMenu(): Promise<PublicMenuDto> {
+    // Um só "agora" para a loja e para o catálogo concordarem dentro da mesma resposta
+    const now = new Date();
 
-  findOne(id: number) {
-    return `This action returns a #${id} onlineMenu`;
-  }
+    const company = await this.store.findPublicCompany();
+    const categories = await this.catalog.buildCategories(company, now);
 
-  update(id: number, updateOnlineMenuDto: UpdateOnlineMenuDto) {
-    return `This action updates a #${id} onlineMenu`;
-  }
-
-  remove(id: number) {
-    return `This action removes a #${id} onlineMenu`;
+    return new PublicMenuDto(this.store.buildStore(company, now), categories);
   }
 }

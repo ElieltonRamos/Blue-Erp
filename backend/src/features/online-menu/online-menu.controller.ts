@@ -1,34 +1,25 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Public } from '../../common/decorators/public.decorator';
+import { PublicMenuDto } from './dto/public-menu.dto';
 import { OnlineMenuService } from './online-menu.service';
-import { CreateOnlineMenuDto } from './dto/create-online-menu.dto';
-import { UpdateOnlineMenuDto } from './dto/update-online-menu.dto';
 
-@Controller('online-menu')
+// Rotas públicas, consumidas pelo cardapio-web. Sem JwtAuthGuard nem RolesGuard:
+// o que não for do cardápio fica nos módulos autenticados do ERP.
+@ApiTags('Public Menu')
+@Public()
+@Controller('public')
 export class OnlineMenuController {
-  constructor(private readonly onlineMenuService: OnlineMenuService) {}
+  constructor(private readonly menuService: OnlineMenuService) {}
 
-  @Post()
-  create(@Body() createOnlineMenuDto: CreateOnlineMenuDto) {
-    return this.onlineMenuService.create(createOnlineMenuDto);
-  }
-
-  @Get()
-  findAll() {
-    return this.onlineMenuService.findAll();
-  }
-
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.onlineMenuService.findOne(+id);
-  }
-
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateOnlineMenuDto: UpdateOnlineMenuDto) {
-    return this.onlineMenuService.update(+id, updateOnlineMenuDto);
-  }
-
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.onlineMenuService.remove(+id);
+  @Get('menu')
+  @ApiOperation({
+    summary: 'Cardápio público: loja e categorias com produtos',
+    description: 'Devolve a loja e as categorias visíveis, com preço vigente, disponibilidade, grupos de opções e imagens.',
+  })
+  @ApiResponse({ status: 200, description: 'Cardápio completo', type: PublicMenuDto })
+  @ApiResponse({ status: 404, description: 'Cardápio indisponível (desativado ou empresa não cadastrada)' })
+  getMenu(): Promise<PublicMenuDto> {
+    return this.menuService.getMenu();
   }
 }

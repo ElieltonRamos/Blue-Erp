@@ -23,6 +23,53 @@ interface SyncableProduct {
   compositionItems: CompositionItemWithRelations[];
 }
 
+// Uma linha da composição, já com os números convertidos
+interface StockLine {
+  materialId: number | null;
+  subProductId: number | null;
+  quantity: number;
+  // Estoque da matéria-prima; null quando a linha é um semipronto
+  currentStock: number | null;
+}
+
+// Quantas unidades do produto dá para produzir com o estoque atual.
+// Mesmo cálculo do calculateAvailableStock, mas sobre dados já carregados
+// (sem consultar o banco a cada semipronto).
+function countProducibleUnits(productId: number, linesByProduct: Map<number, StockLine[]>, visited: Set<number>): number {
+  const lines = linesByProduct.get(productId);
+  if (!lines || lines.length === 0) return 0;
+
+  // Proteção contra ciclo: o produto atual entra no caminho
+  const path = new Set(visited).add(productId);
+
+  let units = Infinity;
+
+  for (const line of lines) {
+    units = Math.min(units, countUnitsFromLine(line, linesByProduct, path));
+    if (units === 0) return 0;
+  }
+
+  return units;
+}
+
+function countUnitsFromLine(line: StockLine, linesByProduct: Map<number, StockLine[]>, path: Set<number>): number {
+  if (line.quantity === 0) return 0;
+
+  if (line.materialId !== null && line.currentStock !== null) {
+    return Math.floor(line.currentStock / line.quantity);
+  }
+
+  if (line.subProductId !== null) {
+    if (path.has(line.subProductId)) return 0;
+
+    const subUnits = countProducibleUnits(line.subProductId, linesByProduct, path);
+
+    return Math.floor(subUnits / line.quantity);
+  }
+
+  return 0;
+}
+
 @Injectable()
 export class ProductStockService {
   private readonly logger = new Logger(ProductStockService.name);
@@ -105,6 +152,52 @@ export class ProductStockService {
     await this.prisma.client.product.update({ where: { id: product.id }, data: { quantity: availableStock } });
 
     return new Prisma.Decimal(availableStock);
+  }
+
+  /**
+   * Unidades que cada produto com composição permite produzir, de todos de uma vez
+   * e com uma consulta só. Não grava nada (diferente do syncQuantity).
+   * Produto sem itens de composição não entra no mapa: quem consulta deve usar
+   * o Product.quantity gravado, como o syncQuantity faz.
+   * Chamada interna (cardápio público), sem actor.
+   */
+  async getAvailableStockMap(): Promise<Map<number, number>> {
+    const rows = await this.prisma.client.compositionItem.findMany({
+      select: {
+        productId: true,
+        materialId: true,
+        subProductId: true,
+        quantity: true,
+        material: { select: { currentStock: true } },
+      },
+    });
+
+    const linesByProduct = new Map<number, StockLine[]>();
+
+    for (const row of rows) {
+      const line: StockLine = {
+        materialId: row.materialId,
+        subProductId: row.subProductId,
+        quantity: row.quantity.toNumber(),
+        currentStock: row.material?.currentStock.toNumber() ?? null,
+      };
+
+      const lines = linesByProduct.get(row.productId);
+
+      if (lines) {
+        lines.push(line);
+      } else {
+        linesByProduct.set(row.productId, [line]);
+      }
+    }
+
+    const stockMap = new Map<number, number>();
+
+    for (const productId of linesByProduct.keys()) {
+      stockMap.set(productId, countProducibleUnits(productId, linesByProduct, new Set()));
+    }
+
+    return stockMap;
   }
 
   /**
