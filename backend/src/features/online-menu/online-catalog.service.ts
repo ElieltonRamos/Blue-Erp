@@ -33,8 +33,9 @@ export class OnlineCatalogService {
   }
 
   // O estoque dos fabricados e semiprontos só é calculado quando é preciso:
-  // controle de estoque ligado e pelo menos um produto que não seja de revenda
-  private async loadStockMap(products: PublicProduct[], controlStock: boolean): Promise<Map<number, number>> {
+  // controle de estoque ligado e pelo menos um produto que não seja de revenda.
+  // Público porque o OnlineOrderPricingService reaproveita o mesmo cálculo no POST do pedido.
+  async loadStockMap(products: PublicProduct[], controlStock: boolean): Promise<Map<number, number>> {
     const needsComposition = controlStock && products.some((product) => product.productType !== ProductType.RESALE);
 
     return needsComposition ? this.stock.getAvailableStockMap() : new Map<number, number>();
