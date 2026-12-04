@@ -10,8 +10,12 @@ import { OrderProductionService } from './order-production.service';
 import { OrderStockService } from './order-stock.service';
 import { OrderTableService } from './order-table.service';
 import { OrderPrintService } from './order-print.service';
+import { OrderStatusService } from './order-status.service';
 import { mapOrderToEntity, ORDER_INCLUDE_BASIC, ORDER_INCLUDE_FULL } from './order.mapper';
 import { resolveLogicalDateTime } from 'src/common/utils/date-utils';
+
+const ORDER_CANCEL_VIA_ROUTE = 'Para cancelar o pedido, use a rota de cancelamento';
+const ORDER_CANCELED_ONLY_REOPEN = 'Pedido cancelado só pode ser reaberto (status OPEN)';
 
 @Injectable()
 export class OrdersService {
@@ -23,6 +27,7 @@ export class OrdersService {
     private readonly stockService: OrderStockService,
     private readonly tableService: OrderTableService,
     private readonly printService: OrderPrintService,
+    private readonly orderStatusService: OrderStatusService,
   ) {}
 
   async create(createOrderDto: CreateOrderDto, operatorId: number): Promise<OrderEntity> {
@@ -179,6 +184,8 @@ export class OrdersService {
       limit = 10,
       status,
       type,
+      onlineStatus,
+      locationId,
       searchTable,
       searchName,
       searchWaiterOpen,
@@ -191,6 +198,8 @@ export class OrdersService {
     const where: Prisma.OrderWhereInput = {
       ...(status && { status }),
       ...(type && { type }),
+      ...(onlineStatus && { onlineStatus }),
+      ...(locationId && { locationId }),
       ...(searchTable && { table: { contains: searchTable } }),
       ...(searchName && { customerName: { contains: searchName } }),
       ...(searchWaiterOpen && { operator: { username: { contains: searchWaiterOpen } } }),
@@ -232,6 +241,8 @@ export class OrdersService {
   /**
    * Só campos do pedido (status, customerName, table, serviceCharge,
    * fechamento). Itens são tratados em OrderItemsService (addItems/removeItems).
+   * Cancelar passa só pela rota de cancelamento; pedido cancelado só pode ser
+   * reaberto, e a reabertura é feita pelo OrderStatusService.
    */
   async update(id: number, updateOrderDto: UpdateOrderDto, userRole: string, operatorId: number): Promise<OrderEntity> {
     const start = Date.now();
@@ -257,21 +268,18 @@ export class OrdersService {
       throw new BadRequestException('Pedido já foi pago e não pode ser alterado');
     }
 
+    if (updateOrderDto.status === OrderStatus.CANCELED) {
+      this.logger.warn(`[${tag}] operador=${operatorId} | bloqueado: cancelamento pelo PATCH`);
+      throw new BadRequestException(ORDER_CANCEL_VIA_ROUTE);
+    }
+
     if (existingOrder.status === OrderStatus.CANCELED) {
-      const { status } = updateOrderDto;
-      if (!status || status === OrderStatus.CANCELED) {
-        throw new BadRequestException('Pedido cancelado só permite atualizar o status');
+      if (updateOrderDto.status !== OrderStatus.OPEN) {
+        this.logger.warn(`[${tag}] operador=${operatorId} | bloqueado: pedido cancelado só permite reabrir`);
+        throw new BadRequestException(ORDER_CANCELED_ONLY_REOPEN);
       }
 
-      const updatedOrder = await this.prisma.client.order.update({
-        where: { id },
-        data: { status },
-        include: ORDER_INCLUDE_BASIC,
-      });
-
-      this.logger.log(`[${tag}] operador=${operatorId} | status alterado: cancelado -> ${status} | ${Date.now() - start}ms`);
-
-      return mapOrderToEntity(updatedOrder);
+      return this.orderStatusService.reopen(id, operatorId);
     }
 
     const { serviceCharge, ...orderData } = updateOrderDto;

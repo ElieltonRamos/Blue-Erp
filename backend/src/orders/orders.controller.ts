@@ -1,13 +1,17 @@
 import { Controller, Get, Post, Body, Patch, Param, Query, HttpCode, HttpStatus, ParseIntPipe, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery, ApiBody } from '@nestjs/swagger';
+import { OnlineOrderStatus, OrderStatus, OrderType } from 'generated/prisma/client';
 import { OrdersService } from './order.service';
 import { OrderItemsService } from './order-items.service';
 import { OrderStatusService } from './order-status.service';
+import { OrderOnlineService } from './order-online.service';
 import { OrderEntity } from './entities/order.entity';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 import { RemoveOrderItemsDto } from './dto/remove-order-items.dto';
 import { OrderFiltersDto, OrderPaginatedResponseDto } from './dto/order-filters.dto';
+import { CancelOrderDto } from './dto/cancel-order.dto';
+import { UpdateOnlineStatusDto } from './dto/update-online-status.dto';
 import { JwtAuthGuard, JwtPayload } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -25,6 +29,7 @@ export class OrdersController {
     private readonly ordersService: OrdersService,
     private readonly orderItemsService: OrderItemsService,
     private readonly orderStatusService: OrderStatusService,
+    private readonly orderOnlineService: OrderOnlineService,
     private readonly orderCleanupService: OrderCleanupService,
   ) {}
 
@@ -42,12 +47,16 @@ export class OrdersController {
   @ApiResponse({ status: HttpStatus.OK, description: 'Lista de pedidos', type: OrderPaginatedResponseDto })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
   @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
-  @ApiQuery({ name: 'status', required: false, enum: ['OPEN', 'CLOSED', 'CANCELED'] })
-  @ApiQuery({ name: 'location', required: false, enum: ['LOCAL_01', 'LOCAL_02', 'LOCAL_03', 'DELIVERY'] })
-  @ApiQuery({ name: 'type', required: false, enum: ['DINE_IN', 'DELIVERY'] })
-  @ApiQuery({ name: 'table', required: false, type: String })
+  @ApiQuery({ name: 'status', required: false, enum: OrderStatus })
+  @ApiQuery({ name: 'type', required: false, enum: OrderType })
+  @ApiQuery({ name: 'onlineStatus', required: false, enum: OnlineOrderStatus })
+  @ApiQuery({ name: 'locationId', required: false, type: String, example: 'ONLINE' })
   @ApiQuery({ name: 'searchName', required: false, type: String })
-  @ApiQuery({ name: 'searchId', required: false, type: String })
+  @ApiQuery({ name: 'searchTable', required: false, type: String })
+  @ApiQuery({ name: 'searchWaiterOpen', required: false, type: String })
+  @ApiQuery({ name: 'searchWaiterClose', required: false, type: String })
+  @ApiQuery({ name: 'startDate', required: false, type: String, example: '2025-02-06' })
+  @ApiQuery({ name: 'endDate', required: false, type: String, example: '2025-02-06' })
   findAll(@Query() filters: OrderFiltersDto): Promise<OrderPaginatedResponseDto> {
     return this.ordersService.findAll(filters);
   }
@@ -112,12 +121,38 @@ export class OrdersController {
   }
 
   @Patch(':id/cancel')
-  @ApiOperation({ summary: 'Cancelar pedido' })
+  @ApiOperation({ summary: 'Cancelar pedido. Em pedido online, o motivo é obrigatório' })
   @ApiParam({ name: 'id', type: Number, description: 'ID do pedido' })
+  @ApiBody({ type: CancelOrderDto, required: false })
   @ApiResponse({ status: HttpStatus.OK, description: 'Pedido cancelado com sucesso', type: OrderEntity })
-  @ApiResponse({ status: HttpStatus.BAD_REQUEST, description: 'Apenas pedidos abertos podem ser cancelados' })
-  cancel(@Param('id', ParseIntPipe) id: number): Promise<OrderEntity> {
-    return this.orderStatusService.cancel(id);
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Pedido já pago, já cancelado, online sem motivo ou online já entregue',
+  })
+  @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Pedido não encontrado' })
+  @ApiResponse({ status: HttpStatus.CONFLICT, description: 'Pedido alterado por outra pessoa durante o cancelamento' })
+  cancel(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CancelOrderDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<OrderEntity> {
+    return this.orderStatusService.cancel(id, dto, user.userId);
+  }
+
+  @Patch(':id/online-status')
+  @ApiOperation({ summary: 'Aceitar ou avançar o andamento de um pedido online' })
+  @ApiParam({ name: 'id', type: Number, description: 'ID do pedido' })
+  @ApiBody({ type: UpdateOnlineStatusDto })
+  @ApiResponse({ status: HttpStatus.OK, description: 'Andamento atualizado com sucesso', type: OrderEntity })
+  @ApiResponse({ status: HttpStatus.BAD_REQUEST, description: 'Pedido não é online ou a mudança de status não é permitida' })
+  @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Pedido não encontrado' })
+  @ApiResponse({ status: HttpStatus.CONFLICT, description: 'Andamento alterado por outra pessoa' })
+  advanceOnlineStatus(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateOnlineStatusDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<OrderEntity> {
+    return this.orderOnlineService.advance(id, dto.status, user.userId);
   }
 
   @Post(':id/reopen')
@@ -127,8 +162,8 @@ export class OrdersController {
   @ApiResponse({ status: HttpStatus.OK, description: 'Pedido reaberto com sucesso', type: OrderEntity })
   @ApiResponse({ status: HttpStatus.BAD_REQUEST, description: 'Pedido já aberto, pago, ou mesa ocupada' })
   @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Pedido não encontrado' })
-  reopen(@Param('id', ParseIntPipe) id: number): Promise<OrderEntity> {
-    return this.orderStatusService.reopen(id);
+  reopen(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: JwtPayload): Promise<OrderEntity> {
+    return this.orderStatusService.reopen(id, user.userId);
   }
 
   @Post(':id/reprint')

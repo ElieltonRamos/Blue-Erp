@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from 'src/common/database/prisma.service';
 import { OrderEntity } from './entities/order.entity';
-import { OrderStatus, ProductType } from 'generated/prisma/client';
+import { OnlineOrderStatus, OrderStatus, Prisma, ProductType } from 'generated/prisma/client';
 import { RemoveOrderItemsDto } from './dto/remove-order-items.dto';
 import { OrderProductionService } from './order-production.service';
 import { OrderStockService } from './order-stock.service';
@@ -10,6 +10,9 @@ import { mapOrderToEntity, ORDER_INCLUDE_BASIC, ORDER_INCLUDE_ITEMS_FULL } from 
 import { AddOrderItemsDto } from './dto/add-order-itens.dto';
 import { UpdateServiceChargeDto } from './dto/update-service-charge.dto';
 import { resolveLogicalDateTime } from 'src/common/utils/date-utils';
+import { isOnlineOrder } from './order-online.constants';
+
+const ONLINE_ADD_ITEMS_BEFORE_ACCEPT = 'Não é possível adicionar itens a um pedido online que ainda não foi aceito';
 
 @Injectable()
 export class OrderItemsService {
@@ -21,6 +24,25 @@ export class OrderItemsService {
     private readonly stockService: OrderStockService,
     private readonly printService: OrderPrintService,
   ) {}
+
+  /**
+   * Recalcula o total do pedido a partir das linhas atuais: soma dos itens mais a
+   * taxa de entrega (0 nos pedidos do ERP). O subtotal só é atualizado quando o
+   * pedido já tem subtotal (pedido online).
+   */
+  private async updateOrderTotals(
+    tx: Prisma.TransactionClient,
+    orderId: number,
+    order: { deliveryFee: Prisma.Decimal; subtotal: Prisma.Decimal | null },
+  ): Promise<void> {
+    const items = await tx.orderItem.findMany({ where: { orderId }, select: { total: true } });
+    const itemsTotal = items.reduce((sum, item) => sum + Number(item.total), 0);
+
+    await tx.order.update({
+      where: { id: orderId },
+      data: { total: itemsTotal + Number(order.deliveryFee), ...(order.subtotal !== null && { subtotal: itemsTotal }) },
+    });
+  }
 
   /**
    * Único caminho para reduzir quantidade ou remover um item por completo.
@@ -70,7 +92,6 @@ export class OrderItemsService {
     }
 
     const removedItems: typeof existingOrder.items = [];
-    let remainingItemsTotal = 0;
 
     await this.prisma.client.$transaction(async (tx) => {
       for (const req of requests) {
@@ -105,17 +126,12 @@ export class OrderItemsService {
           }
 
           const totalItem = novaQuantidade * Number(existing.unitPrice);
-          remainingItemsTotal += totalItem;
 
           await tx.orderItem.update({ where: { id: existing.id }, data: { quantity: novaQuantidade, total: totalItem } });
         }
       }
 
-      const untouchedTotal = existingOrder.items
-        .filter((i) => !requests.some((r) => r.id === i.id) && !removedItems.some((r) => r.id === i.id))
-        .reduce((sum, i) => sum + Number(i.total), 0);
-
-      await tx.order.update({ where: { id }, data: { total: untouchedTotal + remainingItemsTotal } });
+      await this.updateOrderTotals(tx, id, existingOrder);
     });
 
     if (removedItems.length > 0) {
@@ -138,8 +154,12 @@ export class OrderItemsService {
   /**
    * Único caminho para adicionar itens à comanda. A quantidade recebida é
    * sempre um DELTA a somar — nunca um valor final. Se já existir um item
-   * na comanda com o mesmo productId, soma a quantidade na linha existente;
-   * caso contrário, cria uma linha nova.
+   * na comanda com o mesmo productId e sem opções escolhidas (selectedOptions),
+   * soma a quantidade na linha existente; caso contrário, cria uma linha nova.
+   * Linhas com selectedOptions nunca recebem soma, porque as opções descrevem
+   * só a quantidade original.
+   *
+   * Pedido online ainda não aceito (RECEIVED) não aceita itens novos.
    *
    * unitPrice: quando o item já existe, o total é recalculado com
    * existing.unitPrice (preço travado na criação do item) — incoming.unitPrice
@@ -170,6 +190,11 @@ export class OrderItemsService {
       throw new BadRequestException('Pedido cancelado não permite adição de itens');
     }
 
+    if (isOnlineOrder(existingOrder) && existingOrder.onlineStatus === OnlineOrderStatus.RECEIVED) {
+      this.logger.warn(`[${tag}] operador=${operatorId} | bloqueado: pedido online ainda não aceito`);
+      throw new BadRequestException(ONLINE_ADD_ITEMS_BEFORE_ACCEPT);
+    }
+
     const currentOperator = await this.prisma.client.user.findUnique({ where: { id: operatorId }, select: { username: true } });
 
     const printBuilder = this.printService.createBuilder({
@@ -184,8 +209,6 @@ export class OrderItemsService {
       select: { id: true, productType: true, productionLocation: true },
     });
 
-    let addedOrIncreasedTotal = 0;
-
     await this.prisma.client.$transaction(async (tx) => {
       for (const incoming of newItems) {
         const product = products.find((p) => p.id === incoming.productId);
@@ -198,12 +221,11 @@ export class OrderItemsService {
           throw new BadRequestException(`Produto ${incoming.productId} com erro de cadastro`);
         }
 
-        const existing = existingOrder.items.find((i) => i.productId === incoming.productId);
+        const existing = existingOrder.items.find((i) => i.productId === incoming.productId && i.selectedOptions == null);
 
         if (existing) {
           const novaQuantidade = Number(existing.quantity) + incoming.quantity;
           const totalItem = novaQuantidade * Number(existing.unitPrice);
-          addedOrIncreasedTotal += totalItem;
 
           if (this.productionService.isProduced(product.productType)) {
             await this.productionService.create(tx, {
@@ -239,7 +261,6 @@ export class OrderItemsService {
           });
         } else {
           const totalItem = incoming.quantity * incoming.unitPrice;
-          addedOrIncreasedTotal += totalItem;
 
           const createdItem = await tx.orderItem.create({
             data: {
@@ -282,11 +303,7 @@ export class OrderItemsService {
         }
       }
 
-      const untouchedTotal = existingOrder.items
-        .filter((i) => !newItems.some((n) => n.productId === i.productId))
-        .reduce((sum, i) => sum + Number(i.total), 0);
-
-      await tx.order.update({ where: { id }, data: { total: untouchedTotal + addedOrIncreasedTotal } });
+      await this.updateOrderTotals(tx, id, existingOrder);
     });
 
     this.logger.log(
