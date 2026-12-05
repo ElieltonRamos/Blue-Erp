@@ -16,6 +16,7 @@ export interface OrderCustomer {
   phone: string;
 }
 
+/** Endereço enviado na criação do pedido. Na resposta, o endereço vem em texto único. */
 export interface OrderAddress {
   street: string;
   number: string;
@@ -45,6 +46,8 @@ export interface OrderRequest {
   address: OrderAddress | null;
   payment: OrderPayment;
   items: OrderItemRequest[];
+  /** Total que o cliente viu na tela. Se diferir do calculado pelo backend, o pedido é recusado com 409. */
+  expectedTotal: number;
 }
 
 export interface OrderItem {
@@ -56,17 +59,24 @@ export interface OrderItem {
   total: number;
 }
 
-/** Resposta do POST /api/public/orders e do GET /api/public/orders/:id. */
+/** Resposta do POST /api/public/orders e do GET /api/public/orders/:token. */
 export interface Order {
+  /** Token público do pedido, usado na consulta e na rota de acompanhamento. */
   id: string;
+  /** Número do pedido na loja. */
+  number: number;
   status: OrderStatus;
   createdAt: string;
   fulfillment: FulfillmentType;
   customer: OrderCustomer;
-  address: OrderAddress | null;
+  /** Endereço de entrega em texto único. null na retirada. */
+  address: string | null;
   payment: OrderPayment & { label: string };
   items: OrderItem[];
+  /** Soma das linhas, sem a taxa de entrega. */
   subtotal: number;
   deliveryFee: number;
   total: number;
+  /** Motivo da recusa ou do cancelamento, quando houver. */
+  cancelReason: string | null;
 }

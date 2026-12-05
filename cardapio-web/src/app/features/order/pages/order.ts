@@ -6,7 +6,7 @@ import { forkJoin } from 'rxjs';
 import { DashboardService } from '../../dashboard/services/dashboard.service';
 import { OrderService } from '../services/order.service';
 import { StoreInfo } from '../../store-info/types/store';
-import { Order, OrderStatus } from '../types/oprder';
+import { Order, OrderStatus } from '../types/order';
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
   received: 'Pedido recebido',
@@ -42,9 +42,9 @@ export class OrderPage {
   protected readonly whatsappUrl = computed(() => {
     const order = this.order();
     const store = this.store();
-    if (!order || !store) return null;
+    if (!order || !store?.whatsapp) return null;
 
-    const message = `Olá! Fiz o pedido #${order.id} em nome de ${order.customer.name}.`;
+    const message = `Olá! Fiz o pedido #${order.number} em nome de ${order.customer.name}.`;
     return `https://wa.me/${store.whatsapp}?text=${encodeURIComponent(message)}`;
   });
 

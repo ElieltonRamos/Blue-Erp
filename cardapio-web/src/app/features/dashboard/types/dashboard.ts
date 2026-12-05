@@ -33,12 +33,13 @@ export interface Product {
   id: number;
   name: string;
   description: string | null;
-  /** Preço base do produto, sem opções. É o valor usado no cálculo do item. */
+  /** Preço que o cliente paga: o promocional quando há promoção vigente, senão o base. Usado no cálculo do item. */
   price: number;
-  /** Quando informado, o cardápio exibe "A partir de {startingPrice}" no lugar do preço. */
-  startingPrice: number | null;
+  /** Preço original, só com promoção vigente (exibido riscado). null = sem promoção. */
+  oldPrice: number | null;
   imageUrl: string | null;
   available: boolean;
+  /** Entra no carrossel "Promoção": destaque, disponível e com promoção vigente. */
   featured: boolean;
   optionGroups: OptionGroup[];
 }

@@ -8,13 +8,15 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { CartService } from '../../cart/services/cart.service';
 import { DashboardService } from '../../dashboard/services/dashboard.service';
 import { OrderService } from '../../order/services/order.service';
 import { StoreInfo } from '../../store-info/types/store';
-import { FulfillmentType, OrderRequest } from '../../order/types/oprder';
+import { FulfillmentType, OrderRequest } from '../../order/types/order';
 import { PaymentType } from '../types/checkout';
+import { formatDeliveryTime, formatTodayHours } from '../../../shared/utils/store-hours';
 
 /** Telefone com DDD: 10 ou 11 dígitos. */
 const phoneValidator = (control: AbstractControl): ValidationErrors | null => {
@@ -45,7 +47,22 @@ export class CheckoutPage {
   protected readonly loading = signal(true);
   protected readonly loadError = signal(false);
   protected readonly submitting = signal(false);
-  protected readonly submitError = signal(false);
+  protected readonly submitError = signal<string | null>(null);
+
+  protected readonly todayHours = computed(() => {
+    const store = this.store();
+    return store ? formatTodayHours(store.hours) : '';
+  });
+
+  protected readonly deliveryTime = computed(() => {
+    const store = this.store();
+    return store ? formatDeliveryTime(store.deliveryTimeMin, store.deliveryTimeMax) : null;
+  });
+
+  protected readonly takeoutTime = computed(() => {
+    const minutes = this.store()?.takeoutTime;
+    return minutes != null ? `${minutes} min` : null;
+  });
 
   protected readonly inputClass =
     'w-full rounded border border-border bg-surface px-3 py-2.5 text-sm outline-none placeholder:text-text-muted focus:border-accent';
@@ -177,19 +194,42 @@ export class CheckoutPage {
           quantity: selection.quantity,
         })),
       })),
+      expectedTotal: Number(this.total().toFixed(2)),
     };
 
     this.submitting.set(true);
-    this.submitError.set(false);
+    this.submitError.set(null);
 
     this.orderService.create(request).subscribe({
       next: (order) => {
         this.cart.clear();
         this.router.navigate(['/pedido', order.id]);
       },
-      error: () => {
-        this.submitError.set(true);
+      error: (err: HttpErrorResponse) => {
+        this.submitError.set(this.errorMessage(err));
         this.submitting.set(false);
+        if (err.status === 409) this.reloadStore();
+      },
+    });
+  }
+
+  private errorMessage(err: HttpErrorResponse): string {
+    const message = err.error?.message;
+    if (Array.isArray(message) && message.length) return message.join(' ');
+    if (typeof message === 'string' && message) return message;
+    return 'Não foi possível enviar o pedido. Tente novamente.';
+  }
+
+  /** Atualiza a loja e o carrinho depois de um 409. */
+  private reloadStore() {
+    this.dashboardService.getMenu().subscribe({
+      next: (menu) => {
+        this.store.set(menu.store);
+
+        const removed = this.cart.sync(menu.categories.flatMap((category) => category.products));
+        if (removed.length) {
+          this.submitError.set(`Itens indisponíveis removidos do carrinho: ${removed.join(', ')}.`);
+        }
       },
     });
   }

@@ -26,6 +26,7 @@ enum OptionGroupType {
 }
 
 // ============ CARDAPIO (features/dashboard/types) ============
+// GET /api/public/menu
 
 model Menu {
   store       StoreInfo
@@ -39,16 +40,17 @@ model Category {
 }
 
 model Product {
-  id             Int
-  name           String
-  description    String?
-  price          Float                 // preco base, usado no calculo
-  startingPrice  Float?                // exibe "A partir de"
-  imageUrl       String?
-  available      Boolean
-  featured       Boolean
-  optionGroups   OptionGroup[]
+  id            Int
+  name          String
+  description   String?
+  price         Float                  // preco que o cliente paga (promocional se vigente), usado no calculo
+  oldPrice      Float?                 // preco original, so com promocao vigente (exibido riscado)
+  imageUrl      String?                // URL absoluta
+  available     Boolean
+  featured      Boolean                // carrossel "Promocao": destaque + disponivel + promocao vigente
+  optionGroups  OptionGroup[]
 }
+// "A partir de" nao vem do backend: o front calcula com startingPrice(product)
 
 model OptionGroup {
   id            Int
@@ -70,29 +72,31 @@ model Option {
 // ============ LOJA (features/store-info/types) ============
 
 model StoreInfo {
-  name            String
-  address         String
-  openingHours    String
-  isOpen          Boolean
-  deliveryTime    String
-  takeoutTime     String
-  deliveryFee     Float                // taxa fixa
-  minOrderValue   Float                // 0 = sem minimo
-  logoUrl         String?
-  phone           String
-  whatsapp        String
-  instagram       String?
-  latitude        Float
-  longitude       Float
-  hours           StoreHours[]
-  paymentMethods  PaymentMethod[]
+  name             String
+  address          String              // texto, sem CEP
+  phone            String
+  whatsapp         String?             // so digitos, com DDD
+  instagram        String?
+  logoUrl          String?
+  latitude         Float?
+  longitude        Float?
+  isOpen           Boolean             // aceita pedidos agora (dentro do horario e nao pausado)
+  ordersPaused     Boolean             // pausado pela loja (isOpen fica false)
+  hours            StoreHours[]
+  deliveryTimeMin  Int?                // minutos
+  deliveryTimeMax  Int?                // minutos
+  takeoutTime      Int?                // minutos
+  deliveryFee      Float               // taxa fixa
+  minOrderValue    Float               // so entrega; 0 = sem minimo
+  paymentMethods   PaymentMethod[]
 }
 
 model StoreHours {
-  day    String
-  open   String
-  close  String
+  weekday  Int                         // 0 = domingo ... 6 = sabado
+  open     String                      // "HH:mm"
+  close    String                      // "HH:mm"; menor que open = termina no dia seguinte
 }
+// Um item por intervalo. Dia sem intervalo = fechado
 
 // ============ PAGAMENTO (features/checkout/types/checkout) ============
 
@@ -101,36 +105,43 @@ model PaymentMethod {
   label  String
 }
 
-// ============ CARRINHO (features/cart/types) ============
+// ============ CARRINHO (features/cart/services/cart.service) ============
+// So em memoria. Nao vai para a API.
 
 model CartItem {
-  product          Product
-  quantity         Int
-  observation      String
-  selectedOptions  CartSelection[]
+  lineId       String                  // identifica a linha do carrinho
+  product      Product
+  selections   CartSelection[]
+  quantity     Int
+  observation  String
 }
 
 model CartSelection {
-  optionId  Int      // -> Option.id
-  quantity  Int
+  groupId    Int                       // -> OptionGroup.id
+  groupName  String
+  optionId   Int                       // -> Option.id
+  name       String
+  price      Float                     // unitario, congelado na escolha
+  quantity   Int
 }
 
 // ============ PEDIDO: REQUEST ============
 // POST /api/public/orders
 
 model OrderRequest {
-  fulfillment  FulfillmentType
-  customer     OrderCustomer
-  address      OrderAddress?           // null na retirada
-  payment      OrderPayment
-  items        OrderItemRequest[]
+  fulfillment    FulfillmentType
+  customer       OrderCustomer
+  address        OrderAddress?         // null na retirada
+  payment        OrderPayment
+  items          OrderItemRequest[]
+  expectedTotal  Float                 // total que o cliente viu; max. 2 casas; diferente do calculado = 409
 }
 
 model OrderItemRequest {
-  productId   Int                      // -> Product.id
-  quantity    Int
-  observation String
-  selections  OrderSelectionRequest[]
+  productId    Int                     // -> Product.id
+  quantity     Int
+  observation  String
+  selections   OrderSelectionRequest[]
 }
 
 model OrderSelectionRequest {
@@ -139,20 +150,22 @@ model OrderSelectionRequest {
 }
 
 // ============ PEDIDO: RESPONSE ============
-// POST /api/public/orders  e  GET /api/public/orders/:id
+// POST /api/public/orders  e  GET /api/public/orders/:token
 
 model Order {
-  id           String
-  status       OrderStatus
-  createdAt    String
-  fulfillment  FulfillmentType
-  customer     OrderCustomer
-  address      OrderAddress?
-  payment      OrderPaymentResponse
-  items        OrderItem[]
-  subtotal     Float
-  deliveryFee  Float
-  total        Float
+  id            String                 // token publico (UUID): rota /pedido/:id e consulta
+  number        Int                    // numero do pedido na loja
+  status        OrderStatus
+  createdAt     String
+  fulfillment   FulfillmentType
+  customer      OrderCustomer
+  address       String?                // texto unico; null na retirada
+  payment       OrderPaymentResponse
+  items         OrderItem[]
+  subtotal      Float                  // soma das linhas, sem taxa de entrega
+  deliveryFee   Float                  // 0 na retirada
+  total         Float
+  cancelReason  String?                // motivo da recusa/cancelamento
 }
 
 model OrderItem {
@@ -175,7 +188,7 @@ model OrderCustomer {
   phone  String                        // so digitos, com DDD
 }
 
-model OrderAddress {
+model OrderAddress {                   // so no request
   street        String
   number        String
   neighborhood  String
@@ -193,6 +206,12 @@ model OrderPaymentResponse {           // OrderPayment & { label }
   label      String
 }
 
+// ============ ERROS (POST /api/public/orders) ============
+//
+// 400  dados invalidos, produto/opcao invalida, limites do grupo, pedido minimo, pagamento ou troco
+// 404  cardapio indisponivel
+// 409  code: STORE_CLOSED | ORDERS_PAUSED | ITEMS_UNAVAILABLE | TOTAL_CHANGED
+
 // ============ RELACOES ============
 //
 // Menu 1─1 StoreInfo
@@ -206,6 +225,7 @@ model OrderPaymentResponse {           // OrderPayment & { label }
 //
 // CartItem N─1 Product
 // CartItem 1─N CartSelection
+// CartSelection.groupId ─> OptionGroup.id
 // CartSelection.optionId ─> Option.id
 //
 // OrderRequest 1─1 OrderCustomer
@@ -217,7 +237,6 @@ model OrderPaymentResponse {           // OrderPayment & { label }
 // OrderSelectionRequest.optionId ─> Option.id
 //
 // Order 1─1 OrderCustomer
-// Order 1─0..1 OrderAddress
 // Order 1─1 OrderPaymentResponse
 // Order 1─N OrderItem
 // OrderItem 1─N OrderSelection

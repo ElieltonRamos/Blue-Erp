@@ -12,6 +12,8 @@ import {
 import { CartItem, CartSelection, CartService } from '../../../features/cart/services/cart.service';
 import { StoreInfo } from '../../../features/store-info/types/store';
 import { OptionGroup, Product, Option } from '../../../features/dashboard/types/dashboard';
+import { startingPrice } from '../../utils/starting-price';
+import { formatTodayHours } from '../../utils/store-hours';
 
 const OBSERVATION_MAX_LENGTH = 100;
 
@@ -63,10 +65,19 @@ export class ProductDetail {
 
   protected readonly total = computed(() => this.unitPrice() * this.quantity());
 
+  /** Preço "A partir de", calculado pelas opções obrigatórias. null = produto sem esse preço. */
+  protected readonly fromPrice = computed(() => {
+    const product = this.product();
+    return product ? startingPrice(product) : null;
+  });
+
   /** Em produtos "A partir de", o preço só é confiável depois de montar o item. */
-  protected readonly showPrice = computed(
-    () => this.valid() || this.product()?.startingPrice === null,
-  );
+  protected readonly showPrice = computed(() => this.valid() || this.fromPrice() === null);
+
+  protected readonly todayHours = computed(() => {
+    const store = this.store();
+    return store ? formatTodayHours(store.hours) : '';
+  });
 
   /** Sem `line`, adiciona um item novo. Com `line`, edita aquela linha do carrinho. */
   open(product: Product, line?: CartItem) {

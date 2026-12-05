@@ -1,5 +1,13 @@
 import { CurrencyPipe, DOCUMENT, NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  afterRenderEffect,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { DashboardService } from '../services/dashboard.service';
 import { Category, Menu, Product } from '../types/dashboard';
 import { AboutModal } from '../../../shared/components/about-modal/about-modal';
@@ -7,6 +15,8 @@ import { RouterLink } from '@angular/router';
 import { CartBar } from '../../cart/components/cart-bar';
 import { ProductDetail } from '../../../shared/components/product-detail/product-detail';
 import { OrderService } from '../../order/services/order.service';
+import { startingPrice } from '../../../shared/utils/starting-price';
+import { formatDeliveryTime, formatTodayHours } from '../../../shared/utils/store-hours';
 
 const normalize = (text: string) =>
   text
@@ -36,6 +46,23 @@ export class Dashboard {
   protected readonly error = signal(false);
   protected readonly search = signal('');
   protected readonly activeCategoryId = signal<number | null>(null);
+  // junto das outras propriedades da classe:
+  protected readonly startingPrice = startingPrice;
+
+  protected readonly todayHours = computed(() => {
+    const store = this.menu()?.store;
+    return store ? formatTodayHours(store.hours) : '';
+  });
+
+  protected readonly deliveryTime = computed(() => {
+    const store = this.menu()?.store;
+    return store ? formatDeliveryTime(store.deliveryTimeMin, store.deliveryTimeMax) : null;
+  });
+
+  protected readonly takeoutTime = computed(() => {
+    const minutes = this.menu()?.store.takeoutTime;
+    return minutes != null ? `${minutes} min` : null;
+  });
 
   private spyPausedUntil = 0;
 

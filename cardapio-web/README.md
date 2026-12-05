@@ -2,24 +2,24 @@
 
 Front público do cardápio digital do Blue ERP. Projeto Angular separado do `frontend/` (Tauri), para o consumidor final: mobile-first, sem autenticação, consumindo apenas rotas `/api/public/*` do backend.
 
-> **Estado atual:** o front está completo até o pedido e roda 100% com **mocks** (`USE_MOCK = true` em `DashboardService` e `OrderService`). O backend ainda não existe e vai espelhar os tipos definidos aqui.
+> **Estado atual:** o front está integrado ao backend (módulo `online-menu`). Os mocks foram removidos de `DashboardService` e `OrderService`. O fluxo completo é: cardápio → carrinho → checkout → acompanhamento do pedido. A gestão do pedido pela loja (aceite, andamento, cancelamento) acontece no `frontend/` (Tauri).
 
 ## 1. Contexto
 
-| Projeto            | Papel                                                          |
-| ------------------ | -------------------------------------------------------------- |
-| `cardapio-web`     | Este projeto: páginas públicas do cardápio                     |
-| `backend`          | Novo módulo `online-menu`: rotas públicas e gestão do cardápio |
-| `frontend` (Tauri) | Gestão de pedidos pelo computador (ajustes futuros)            |
+| Projeto            | Papel                                                                                          |
+| ------------------ | ---------------------------------------------------------------------------------------------- |
+| `cardapio-web`     | Este projeto: páginas públicas do cardápio                                                     |
+| `backend`          | Módulo `online-menu`: rotas públicas. Gestão dos pedidos online no módulo autenticado `orders` |
+| `frontend` (Tauri) | Gestão de pedidos pelo computador (aceite, andamento e cancelamento dos pedidos online)        |
 
 - Uma loja por deploy (sem slug/multi-loja nas rotas).
-- Referência visual: HTML de exemplo do Multipedidos (LA CASA HAMBURGUERIA), de onde saíram os tokens de cor, o layout e a estrutura de dados (`ng-state`).
+- Referência visual: HTML de exemplo do Multipedidos (LA CASA HAMBURGUERIA), de onde saíram os tokens de cor e o layout.
 - Empresa exibida no rodapé: **Grupo Sae**. Domínio sugerido: `cliente.pedeblue.com.br`.
 
 ## 2. Requisitos e comandos
 
 - Node.js compatível com Angular 21 (conferir `engines` no `package.json`).
-- Backend em `http://localhost:3000` (API em `/api`). Enquanto não existir, usar os mocks.
+- Backend em `http://localhost:3000` (API em `/api`, Swagger em `/docs` fora de production).
 
 ```bash
 ng serve                    # desenvolvimento
@@ -36,7 +36,7 @@ A URL da API fica em `src/core/services/environment.ts/` (dev: `http://localhost
 - Sem guards e sem interceptor de autenticação.
 - Somente tema claro (`color-scheme: light`). Dark fica para depois: basta um bloco `.dark { ... }` sobrescrevendo as variáveis.
 - Componentes de página usam `.ts` e `.html` separados. Componentes pequenos podem ter template inline.
-- Carrinho **não** é persistido em `localStorage`. Única exceção: o **id do último pedido** (`cardapio-web:last-order`, expira em 24h), usado no atalho "Acompanhar pedido".
+- Carrinho **não** é persistido em `localStorage`. Única exceção: o **token do último pedido** (`cardapio-web:last-order`, expira em 24h), usado no atalho "Acompanhar pedido".
 - Moeda: `currency: 'BRL' : 'symbol' : '1.2-2' : 'pt-BR'`.
 - Mobile-first. O layout no desktop foi testado e é aceitável (uso previsto é no celular).
 - Sem testes por enquanto.
@@ -48,31 +48,32 @@ Organização atual do projeto (alguns caminhos de import dos arquivos gerados p
 ```
 src/app/
 ├── app.routes.ts
-├── core/services/environment.ts            # apiUrl
+├── core/services/
+│   ├── environment.ts                      # apiUrl
+│   └── branding.service.ts                 # título e favicon da loja
 ├── shared/
-│   ├── components/
-│   │   ├── about-modal/                    # modal "Crie seu cardápio" (<dialog>)
-│   │   ├── product-detail/                 # modal de detalhe/opções do produto
-│   │   └── not-found/
-│   └── services/branding.service.ts        # título e favicon da loja
+│   └── components/
+│       ├── about-modal/                    # modal "Crie seu cardápio" (<dialog>)
+│       ├── product-detail/                 # modal de detalhe/opções do produto
+│       └── not-found/
 └── features/
     ├── dashboard/
     │   ├── pages/dashboard.ts + .html      # cardápio (tela inicial)
-    │   ├── services/dashboard.service.ts   # getMenu() (mock ou HTTP)
-    │   ├── services/menu.mock.ts           # MOCK_MENU
+    │   ├── services/dashboard.service.ts   # getMenu() (HTTP)
+    │   ├── utils/starting-price.ts         # startingPrice(product): preço "A partir de"
     │   └── types/dashboard.ts              # Product, OptionGroup, Option, Category, Menu
     ├── store-info/
-    │   ├── pages/store-info.ts             # página de informações da loja
-    │   └── types/store.ts                  # StoreInfo
+    │   ├── pages/store-info.ts + .html     # página de informações da loja
+    │   ├── utils/store-hours.ts            # textos de horário e de tempo de entrega
+    │   └── types/store.ts                  # StoreInfo, StoreHours
     ├── cart/
     │   ├── pages/cart.ts + .html           # página do carrinho
     │   ├── components/cart-bar.ts          # barra fixa com total
-    │   ├── services/cart.service.ts        # estado do carrinho
-    │   └── types/cart.ts                   # CartItem
+    │   └── services/cart.service.ts        # estado do carrinho (CartItem, CartSelection)
     └── checkout/
         ├── pages/checkout.ts + .html       # finalizar pedido
         ├── pages/order.ts + .html          # acompanhamento do pedido
-        ├── services/order.service.ts       # create/get (mock ou HTTP)
+        ├── services/order.service.ts       # create/get (HTTP) e token do último pedido
         └── types/
             ├── checkout.ts                 # PaymentType, PaymentMethod
             └── order.ts                    # tipos do pedido
@@ -86,7 +87,7 @@ export const routes: Routes = [
   { path: 'informacoes', component: StoreInfoPage },
   { path: 'carrinho', component: CartPage },
   { path: 'checkout', component: CheckoutPage },
-  { path: 'pedido/:id', component: OrderPage },
+  { path: 'pedido/:id', component: OrderPage }, // :id é o token público do pedido
   { path: '**', component: NotFound },
 ];
 ```
@@ -112,17 +113,41 @@ O detalhe do produto **não** é rota: é um modal (`<dialog>`), para preservar 
 
 ## 7. Modelo de dados e API
 
-Os tipos ficam no código (`features/*/types/`) e as relações entre eles estão em `schema.txt`. O backend deve espelhá-los.
+Os tipos ficam no código (`features/*/types/`) e espelham os DTOs públicos do backend (`PublicMenuDto`, `PublicStoreDto`, `PublicProductDto`, `PublicOptionGroupDto`, `CreatePublicOrderDto`, `PublicOrderDto`). As relações entre eles estão em `schema.txt`.
 
-- O `POST` do pedido envia só ids e quantidades; o backend recalcula os preços.
-- `Order` é a resposta do `POST` e do `GET`.
-- Imagens (`imageUrl`) vêm do backend. Se houver miniaturas para listas, o contrato ganha um `thumbUrl`.
+| Método | Rota                        | Resposta      |
+| ------ | --------------------------- | ------------- |
+| GET    | `/api/public/menu`          | `Menu`        |
+| POST   | `/api/public/orders`        | `Order` (201) |
+| GET    | `/api/public/orders/:token` | `Order`       |
 
-| Método | Rota                     | Resposta |
-| ------ | ------------------------ | -------- |
-| GET    | `/api/public/menu`       | `Menu`   |
-| POST   | `/api/public/orders`     | `Order`  |
-| GET    | `/api/public/orders/:id` | `Order`  |
+### Cardápio (`GET /public/menu`)
+
+- `Menu` = `store` + `categories` (só categorias e produtos visíveis, na ordem de exibição).
+- `StoreInfo`: `isOpen` (aceita pedidos agora), `ordersPaused`, `hours` (um item por intervalo, com `weekday` 0 = domingo ... 6 = sábado), `deliveryTimeMin`/`deliveryTimeMax`/`takeoutTime` em minutos, `deliveryFee`, `minOrderValue`, `paymentMethods`, `latitude`/`longitude`/`whatsapp`/`instagram`/`logoUrl` anuláveis. `whatsapp` vem só com dígitos.
+- Imagens (`imageUrl`) vêm como URL absoluta.
+
+### Pedido (`POST /public/orders`)
+
+- Envia só ids e quantidades. O backend recalcula preços e valida loja, itens, opções, pedido mínimo e pagamento.
+- Corpo: `fulfillment` (`delivery` | `pickup`), `customer` (`name`, `phone` só dígitos com DDD), `address` (objeto `street`, `number`, `neighborhood`, `complement`; `null` na retirada), `payment` (`type`, `changeFor`), `items` (`productId`, `quantity`, `observation`, `selections` com `optionId` e `quantity`) e `expectedTotal`.
+- `expectedTotal` é o total que o cliente viu, com no máximo 2 casas decimais. Se diferir do total calculado pelo backend, o pedido é recusado com 409.
+- Limites: até 50 itens por pedido e quantidade máxima 99 (produto e opção).
+
+### Pedido (resposta do `POST` e do `GET`)
+
+- `id` é o **token público** (usado na rota `/pedido/:id` e no `localStorage`). O número do pedido na loja vem em `number`.
+- `status` em minúsculas: `received`, `preparing`, `out_for_delivery`, `ready_for_pickup`, `completed`, `canceled`.
+- `address` é **texto único** (`null` na retirada). `cancelReason` traz o motivo da recusa/cancelamento.
+- `subtotal` (soma das linhas), `deliveryFee`, `total`, `items` (`name`, `quantity`, `observation`, `selections`, `total` da linha).
+
+### Erros
+
+| Status | Quando                                                                                        | Tratamento no front                                         |
+| ------ | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| 400    | Dados inválidos, produto/opção inválidos, limites do grupo, pedido mínimo, pagamento ou troco | Exibe a `message` do backend                                |
+| 404    | Cardápio indisponível (POST/menu) ou pedido não encontrado (GET)                              | Exibe a `message`; no GET, esquece o token guardado         |
+| 409    | Corpo com `code`: `STORE_CLOSED`, `ORDERS_PAUSED`, `ITEMS_UNAVAILABLE` ou `TOTAL_CHANGED`     | Exibe a `message`, recarrega a loja e sincroniza o carrinho |
 
 ## 8. Configuração do produto
 
@@ -130,13 +155,15 @@ Um produto tem **dados básicos** e **grupos de opções**.
 
 ### Dados básicos (`Product`)
 
-| Campo           | Significado                                                             |
-| --------------- | ----------------------------------------------------------------------- |
-| `price`         | Preço base, usado no cálculo. No "Monte seu lanche" é `0`.              |
-| `startingPrice` | Se não for `null`, o cardápio mostra "A partir de R$ X". É só exibição. |
-| `available`     | Se `false`, o card fica cinza e não abre.                               |
-| `featured`      | Aparece no carrossel "Promoção".                                        |
-| `optionGroups`  | Lista de grupos de opções. `[]` = produto simples.                      |
+| Campo          | Significado                                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------------------------------- |
+| `price`        | Preço que o cliente paga: o promocional quando há promoção vigente, senão o base. É o valor usado no cálculo. |
+| `oldPrice`     | Preço original, só com promoção vigente (exibido riscado). `null` = sem promoção.                             |
+| `available`    | Se `false`, o card fica cinza e não abre.                                                                     |
+| `featured`     | Aparece no carrossel "Promoção". O backend já considera disponibilidade e promoção vigente.                   |
+| `optionGroups` | Lista de grupos de opções. `[]` = produto simples.                                                            |
+
+O "A partir de" **não vem do backend**: é calculado no front por `startingPrice(product)` (`features/dashboard/utils/starting-price.ts`).
 
 ### Grupo de opções (`OptionGroup`)
 
@@ -150,11 +177,13 @@ Cada grupo é uma pergunta ao cliente ("Escolha seu pão", "Adicionais").
 | `maxPerOption` | Máximo de unidades de uma mesma opção (ex.: até 10 ovos). `null` = sem limite. |
 | `options`      | Opções: `name`, `price` (acréscimo por unidade) e `available`.                 |
 
-### Exemplos do mock
+`min`, `max` e `maxPerOption` já chegam resolvidos para o produto (com os overrides do vínculo produto-grupo).
+
+### Exemplos de configuração
 
 - **Guaraná**: `optionGroups: []`. A tela abre só com observação e quantidade.
 - **Misto especial**: grupo "Adicionais no Lanche", `multiple`, `min: 3`, `max: 20`, `maxPerOption: 10`.
-- **Monte seu lanche**: "Escolha seu Pão" (`single`, `min: 1`, `max: 1`) e "Adicionais" (`multiple`, `min: 3`), com `price: 0` e `startingPrice: 5.5`.
+- **Monte seu lanche**: "Escolha seu Pão" (`single`, `min: 1`, `max: 1`) e "Adicionais" (`multiple`, `min: 3`), com `price: 0`.
 
 ### Como a tela usa isso
 
@@ -163,11 +192,15 @@ Cada grupo é uma pergunta ao cliente ("Escolha seu pão", "Adicionais").
 - O `+` desabilita ao atingir `max` do grupo ou `maxPerOption` da opção.
 - Preço do item = `price` + Σ(preço da opção × quantidade). Total da linha = isso × quantidade do produto.
 
+### `startingPrice(product)`
+
+Soma o `price` com as opções **disponíveis** mais baratas necessárias para cumprir o `min` de cada grupo obrigatório, respeitando `maxPerOption`. Retorna `null` quando não há grupo obrigatório, quando o `min` não pode ser cumprido ou quando o resultado não passa do `price`.
+
 ### Pontos de atenção
 
 - `min`/`max` contam **unidades somadas** no grupo, não opções distintas (3 ovos já satisfazem "mínimo 3").
-- `startingPrice` vem pronto do backend; o front não o calcula.
-- O ng-state do HTML original tinha `required: 0` junto com `qty_min: 3` e mesmo assim exibia "Obrigatório". Por isso o front deriva "obrigatório" de `min > 0` e ignora o flag `required`.
+- O front deriva "obrigatório" de `min > 0`.
+- O total do front é só exibição: o backend recalcula tudo e compara com `expectedTotal`.
 
 ## 9. Funcionalidades por tela
 
@@ -175,34 +208,38 @@ Cada grupo é uma pergunta ao cliente ("Escolha seu pão", "Adicionais").
 
 Componente único (os componentes filhos iniciais foram fundidos nele).
 
-- Aviso fixo no topo quando a loja está fechada, com o horário de funcionamento.
-- Atalho "Acompanhar pedido #id" quando há pedido recente neste navegador.
-- Header da loja: nome, botão "Informações", endereço, horário com status Aberto/Fechado, entrega e retirada.
+- Aviso fixo no topo quando a loja não aceita pedidos: "Pedidos pausados" (`ordersPaused`) ou "Loja fechada" com o horário de hoje.
+- Atalho "Acompanhar pedido" quando há pedido recente neste navegador (o token fica no `localStorage`).
+- Header da loja: nome, botão "Informações", endereço, horário de hoje com status (Aberto, Fechado ou Pedidos pausados), entrega e retirada (tempos em minutos; a linha some quando o tempo não está cadastrado).
 - Barra sticky de categorias (pills). Clicar rola até a seção; ao rolar a página, a categoria ativa acompanha (scroll-spy com `IntersectionObserver`, pausado durante o scroll suave do clique) e a pill ativa fica centralizada na barra.
 - Busca (ignora acentos e maiúsculas, em nome e descrição).
 - Carrossel "Promoção" (`featured && available`), oculto durante a busca.
-- Seções por categoria (categoria vazia não aparece) e `ng-template #productCard`, reutilizado na lista e no carrossel (`compact`).
+- Seções por categoria (categoria vazia não aparece) e `ng-template #productCard`, reutilizado na lista e no carrossel (`compact`). O card mostra "A partir de" (`startingPrice()`) ou o preço, com `oldPrice` riscado quando há promoção.
 - Rodapé "Desenvolvido por Grupo Sae" com botão "Crie seu cardápio" (abre `AboutModal`).
 - Estados: carregando, erro com "Tentar novamente", sem resultados.
 - Clique no produto: `productDetail().open(product)` via `viewChild` (a variável de template não alcança o `ng-template` fora do bloco `@else if`).
 
 ### Product detail (modal)
 
-- Imagem, nome, descrição, preço, grupos de opções, observação (até 100 caracteres), quantidade e botão "Adicionar • R$".
+- Imagem, nome, descrição, preço (com `oldPrice` riscado), grupos de opções, observação (até 100 caracteres), quantidade e botão "Adicionar • R$".
 - Botão desabilitado até todos os grupos respeitarem `min` e `max`. Em produtos "A partir de" inválidos, não mostra o preço.
-- Loja fechada: ao clicar em "Adicionar" aparece o aviso com o horário e o item **não** é adicionado (input `store`; sem ele não valida).
+- Loja fechada ou com pedidos pausados: ao clicar em "Adicionar" aparece o aviso e o item **não** é adicionado (input `store`; sem ele não valida).
 - Modo edição: `open(product, line)` preenche seleções, quantidade e observação; o botão vira "Salvar alterações" e chama `cart.replace`.
 
 ### Carrinho (`/carrinho`) e CartBar
 
 - Linhas com quantidade, opções escolhidas, total por linha, stepper (com 1, o `−` remove), Editar, observação inline, Limpar, "Adicionar mais itens", total e "Finalizar pedido" (link para `/checkout`). Estado vazio.
-- `CartService` (signals): `items`, `count`, `total`; `add`, `replace`, `increment`, `decrement`, `setObservation`, `clear`.
-- `CartItem` = `product` + `quantity` + `observation` + `selectedOptions` (`optionId` + `quantity`). Mesma assinatura (produto + opções + observação) agrupa na mesma linha.
+- `CartService` (signals): `items`, `count`, `total`; `add`, `replace`, `increment`, `decrement`, `setObservation`, `sync`, `clear`.
+- `CartItem` = `lineId` + `product` + `selections` + `quantity` + `observation`. Cada `CartSelection` guarda `groupId`, `groupName`, `optionId`, `name`, `price` (unitário, congelado na escolha) e `quantity`. Mesma assinatura (produto + opções + observação) agrupa na mesma linha.
+- `sync(products)`: atualiza produto, nome e preço das opções pelo cardápio atual e remove as linhas cujo produto ou opção sumiu ou ficou indisponível. Devolve os nomes removidos. Usado pelo checkout depois de um 409.
 - `CartBar`: barra fixa escura com badge e total, aparece com itens no carrinho e leva a `/carrinho`.
 
 ### Informações (`/informacoes`)
 
-Abas Sobre (endereço, contato WhatsApp/telefone, Instagram, link "Ver no mapa"), Horários e Pagamento.
+Abas Sobre (endereço, contato, Instagram, link "Ver no mapa"), Horários e Pagamento.
+
+- "Ver no mapa" só aparece com `latitude` e `longitude`. O link de WhatsApp só aparece com `whatsapp` e mostra o número formatado.
+- Horários: `formatStoreHours()` agrupa dias consecutivos com o mesmo horário (ex.: "Seg a Sex"), de segunda a domingo, com "Fechado" nos dias sem intervalo.
 
 ### Checkout (`/checkout`)
 
@@ -210,24 +247,30 @@ Abas Sobre (endereço, contato WhatsApp/telefone, Instagram, link "Ver no mapa")
 - Cliente: nome e telefone com DDD (10 ou 11 dígitos).
 - Pagamento: formas da loja; em dinheiro, "Troco para" opcional (não pode ser menor que o total).
 - Resumo: itens + taxa fixa (só na entrega) = total.
-- Loja fechada: aviso e envio bloqueado.
+- Loja fechada ou com pedidos pausados: aviso e envio bloqueado.
 - Valor mínimo (`minOrderValue`): só para entrega, comparado ao subtotal dos itens (sem a taxa). Bloqueia o envio e mostra quanto falta.
-- Ao enviar: cria o pedido, grava o id do pedido, limpa o carrinho e navega para `/pedido/:id`.
+- Ao enviar: monta o pedido com `expectedTotal`, cria o pedido, guarda o token, limpa o carrinho e navega para `/pedido/:token`.
+- Erros: 400 e 404 mostram a `message` do backend (lista de validações é juntada). No 409, mostra a `message`, recarrega a loja e chama `cart.sync()`: itens indisponíveis saem do carrinho e a mensagem lista os nomes; preços atualizados refletem no resumo e o cliente pode enviar de novo.
 
 ### Acompanhamento (`/pedido/:id`)
 
-Status atual, itens com opções e observações, entrega/retirada, pagamento, totais e botão "Falar com a loja no WhatsApp" (`wa.me` com mensagem pronta). É um botão e não abertura automática, porque navegadores costumam bloquear janelas fora de um clique. O id guardado é esquecido quando o pedido está `completed` ou `canceled`, ou quando a consulta retorna 404.
+Número do pedido (`number`), status atual, motivo do cancelamento (`cancelReason`, quando cancelado), itens com opções e observações, entrega (endereço em texto) ou retirada, pagamento, totais e botão "Falar com a loja no WhatsApp" (`wa.me` com mensagem pronta; some se a loja não tiver `whatsapp`). É um botão e não abertura automática, porque navegadores costumam bloquear janelas fora de um clique. O token guardado é esquecido quando o pedido está `completed` ou `canceled`, ou quando a consulta retorna 404. **Sem polling**: o status só atualiza ao carregar a página.
 
 ### Branding
 
 `BrandingService.apply(store)` define o título da aba (`store.name`) e o favicon (`store.logoUrl`). É chamado no `DashboardService.getMenu()` (via `tap`), então vale para qualquer página que carregue a loja.
 
-## 10. Mocks
+## 10. Integração com o backend
 
-- `menu.mock.ts` (`MOCK_MENU`): loja e produtos reais do HTML de referência. Cobre produto em destaque, "A partir de", indisponível, com e sem imagem (SVG embutido), categoria vazia ("Trufas"), Misto especial, Monte seu lanche e Guaraná. Valores fictícios: `deliveryFee: 5` e `minOrderValue: 10`.
-- `DashboardService.getMenu()` e `OrderService` têm `USE_MOCK = true`. Para usar o backend, trocar para `false` (e remover os mocks depois).
-- O `OrderService` mock guarda pedidos em memória (recarregar `/pedido/:id` perde o pedido) e resolve nomes e preços pelo `MOCK_MENU`. Pedido inexistente retorna `HttpErrorResponse` 404.
-- Para testar o estado de erro: `throwError(() => new Error('mock'))`.
+Antes de testar ponta a ponta:
+
+- Aplicar a migration `online_orders_schema` no backend.
+- Cadastrar na empresa: cardápio online ativo, horários, formas de pagamento, taxa de entrega e pedido mínimo.
+- Definir `PUBLIC_BASE_URL` no `.env` do backend (a aplicação não sobe sem ela).
+- Liberar no CORS do backend o domínio do cardapio-web.
+- Conferir `apiUrl` em `environment.ts`.
+
+Teste ponta a ponta: pedido no cardapio-web → aceite no Tauri → avanço de status → cancelamento com motivo → tela de acompanhamento refletindo cada passo (com recarga da página).
 
 ## 11. Checklist de ligações
 
@@ -235,30 +278,34 @@ Status atual, itens com opções e observações, entrega/retirada, pagamento, t
 - [ ] `environment.ts` com `apiUrl`.
 - [ ] `styles.css`: `@theme`, `:root { color-scheme: light; }`, `body { @apply bg-page text-text-primary font-sans; }`, `button { @apply cursor-pointer; }` e `.no-scrollbar`.
 - [ ] `index.html`: `lang="pt-BR"`, `<meta name="color-scheme" content="light">`, `viewport-fit=cover` (opcional) e a fonte Inter (Google Fonts ou `@fontsource-variable/inter`).
-- [ ] `dashboard.ts`: `imports` com `AboutModal`, `ProductDetail`, `RouterLink`, `CurrencyPipe`, `NgTemplateOutlet` (e `CartBar`); `viewChild(ProductDetail)`; `OrderService.lastOrderId`; efeitos do scroll-spy.
-- [ ] `dashboard.html`: `<app-product-detail [store]="menu.store" />`, `<app-about-modal #about ctaUrl="..." />`, `<app-cart-bar />`, `pb-24` no footer, aviso de loja fechada, atalho "Acompanhar pedido", `relative` na `<nav>` e `id="nav-category-{id}"` em cada pill.
-- [ ] Card de produto usando `startingPrice` (`@if (product.startingPrice !== null)` e `product.startingPrice ?? product.price`).
+- [ ] `dashboard.ts`: `imports` com `AboutModal`, `ProductDetail`, `RouterLink`, `CurrencyPipe`, `NgTemplateOutlet` (e `CartBar`); `viewChild(ProductDetail)`; `OrderService.lastOrderId`; `startingPrice` exposto ao template; textos de horário e tempos; efeitos do scroll-spy.
+- [ ] `dashboard.html`: `<app-product-detail [store]="menu.store" />`, `<app-about-modal #about ctaUrl="..." />`, `<app-cart-bar />`, `pb-24` no footer, aviso de loja fechada/pausada, atalho "Acompanhar pedido", `relative` na `<nav>` e `id="nav-category-{id}"` em cada pill.
+- [ ] Card de produto usando `startingPrice(product)` e `product.oldPrice`.
 - [ ] `index.html` com as tags de compartilhamento (ver seção 13).
 
 ## 12. Decisões tomadas
 
-| Tema               | Decisão                                                                                        |
-| ------------------ | ---------------------------------------------------------------------------------------------- |
-| Tema               | Só claro por ora                                                                               |
-| Lojas              | Uma por deploy                                                                                 |
-| Desktop            | Layout atual é aceitável; foco no celular                                                      |
-| Detalhe do produto | Modal `<dialog>`, não rota                                                                     |
-| Opções             | Modelo único de `OptionGroup` (inclui "Monte seu lanche")                                      |
-| Carrinho           | Em memória (só o id do último pedido vai ao `localStorage`)                                    |
-| Loja fechada       | Aviso no topo do cardápio, aviso ao "Adicionar" e checkout bloqueado                           |
-| Recebimento        | Entrega e retirada                                                                             |
-| Taxa de entrega    | Fixa (`StoreInfo.deliveryFee`)                                                                 |
-| Pedido mínimo      | Configurável por loja (`minOrderValue`), só entrega                                            |
-| Pix                | Só forma de pagamento escolhida; sem QR code nem chave                                         |
-| Pós-pedido         | Página de acompanhamento + botão de WhatsApp; **sem polling** (status só ao carregar a página) |
-| Imagens            | URLs vêm do backend                                                                            |
-| Rodapé             | Grupo Sae (não Multipedidos)                                                                   |
-| Testes             | Nenhum por enquanto                                                                            |
+| Tema                 | Decisão                                                                                                         |
+| -------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Tema                 | Só claro por ora                                                                                                |
+| Lojas                | Uma por deploy                                                                                                  |
+| Desktop              | Layout atual é aceitável; foco no celular                                                                       |
+| Detalhe do produto   | Modal `<dialog>`, não rota                                                                                      |
+| Opções               | Modelo único de `OptionGroup` (inclui "Monte seu lanche")                                                       |
+| "A partir de"        | Calculado no front por `startingPrice()`; o backend não envia                                                   |
+| Carrinho             | Em memória (só o token do último pedido vai ao `localStorage`)                                                  |
+| Id do pedido         | Token público (UUID) na rota e na consulta; o número sequencial é só exibição                                   |
+| Loja fechada/pausada | Aviso no topo do cardápio, aviso ao "Adicionar" e checkout bloqueado                                            |
+| Recebimento          | Entrega e retirada                                                                                              |
+| Taxa de entrega      | Fixa (`StoreInfo.deliveryFee`)                                                                                  |
+| Pedido mínimo        | Configurável por loja (`minOrderValue`), só entrega                                                             |
+| Pix                  | Só forma de pagamento escolhida; sem QR code nem chave                                                          |
+| Total do pedido      | O backend recalcula; o front envia `expectedTotal` e trata o 409                                                |
+| Itens indisponíveis  | No 409, o carrinho é sincronizado e os itens indisponíveis saem automaticamente, com aviso (sem tela de ajuste) |
+| Pós-pedido           | Página de acompanhamento + botão de WhatsApp; **sem polling** (status só ao carregar a página)                  |
+| Imagens              | URLs absolutas vêm do backend                                                                                   |
+| Rodapé               | Grupo Sae (não Multipedidos)                                                                                    |
+| Testes               | Nenhum por enquanto                                                                                             |
 
 ## 13. Pendências
 
@@ -277,11 +324,17 @@ Status atual, itens com opções e observações, entrega/retirada, pagamento, t
   ```
 
 - Hospedagem (servido pelo backend ou separado), nome comercial e domínio.
-- Backend: implementar o módulo `online-menu` seguindo os tipos acima e desligar os mocks.
+- CORS do backend liberando o domínio do cardapio-web.
+- Apagar `dashboard.mock.ts` (não é mais usado).
+
+**Backend, antes de produção**
+
+- Limite de requisições e idempotência no `POST /public/orders` (sem isso, um duplo clique pode criar dois pedidos).
+- `Cache-Control: no-store` no `GET /public/menu` e no `GET /public/orders/:token`.
 
 **Depois**
 
-- Tratar erros no envio do pedido (preço mudou ou produto ficou indisponível). Sugestão: backend responde `409` com a lista de itens afetados e o checkout mostra uma tela de ajuste.
+- Tela de ajuste no 409 `ITEMS_UNAVAILABLE` (hoje os itens saem do carrinho automaticamente), se for necessário mostrar a lista antes de remover.
 - Detalhe do produto: destacar o grupo inválido e bloquear o scroll do fundo com o modal aberto.
 - Imagens: fallback quando a URL quebrar e, se o backend oferecer, `thumbUrl` para listas.
 - PWA: possível em SPA com `ng add @angular/pwa` (manifest, ícones e service worker; exige HTTPS e cuidado com atualização de versões).
@@ -291,6 +344,7 @@ Status atual, itens com opções e observações, entrega/retirada, pagamento, t
 - Pedido agendado.
 - Mapa embutido na página de informações (hoje é link).
 - Cor da marca (`accent`) por loja.
+- Atualização automática do status na página de acompanhamento (polling).
 
 ## 14. Armadilhas já encontradas
 
@@ -302,6 +356,8 @@ Status atual, itens com opções e observações, entrega/retirada, pagamento, t
 - Em `product-detail.ts`, importar `Option` dos tipos. Sem o import, o TypeScript usa o `Option` global do DOM (erro TS2749).
 - Variáveis de template (`#detail`) não alcançam o `ng-template` definido fora do bloco `@else if`; usar `viewChild`.
 - No scroll-spy, a barra sticky tem ~72px; o `rootMargin` do observer (`-80px 0px -60% 0px`) e o `scroll-mt-20` das seções dependem disso.
+- `expectedTotal` aceita no máximo 2 casas decimais; o checkout arredonda com `Number(total.toFixed(2))`.
+- O backend responde `payment.type` e `status` do pedido em minúsculas; os tipos do front (`PaymentType`, `OrderStatus`) seguem isso.
 
 ## 15. Como trabalhar neste projeto
 

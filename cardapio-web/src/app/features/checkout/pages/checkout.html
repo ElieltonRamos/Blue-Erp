@@ -45,8 +45,12 @@
             role="alert"
             class="rounded border border-notice-border bg-notice-bg p-3 text-center text-sm"
           >
-            <p class="font-semibold">Loja fechada no momento</p>
-            <p class="text-text-secondary">Horário de funcionamento: {{ store.openingHours }}</p>
+            @if (store.ordersPaused) {
+              <p class="font-semibold">Pedidos pausados no momento</p>
+            } @else {
+              <p class="font-semibold">Loja fechada no momento</p>
+              <p class="text-text-secondary">Horário de hoje: {{ todayHours() }}</p>
+            }
           </div>
         }
 
@@ -68,9 +72,9 @@
               (click)="setFulfillment('delivery')"
             >
               Entrega
-              <span class="block text-xs font-normal text-text-secondary">{{
-                store.deliveryTime
-              }}</span>
+              @if (deliveryTime(); as time) {
+                <span class="block text-xs font-normal text-text-secondary">{{ time }}</span>
+              }
             </button>
 
             <button
@@ -86,9 +90,9 @@
               (click)="setFulfillment('pickup')"
             >
               Retirada
-              <span class="block text-xs font-normal text-text-secondary">{{
-                store.takeoutTime
-              }}</span>
+              @if (takeoutTime(); as time) {
+                <span class="block text-xs font-normal text-text-secondary">{{ time }}</span>
+              }
             </button>
           </div>
 
@@ -280,10 +284,8 @@
       </main>
 
       <footer class="sticky bottom-0 border-t border-border-subtle bg-surface p-4">
-        @if (submitError()) {
-          <p role="alert" class="mb-3 text-center text-sm text-danger">
-            Não foi possível enviar o pedido. Tente novamente.
-          </p>
+        @if (submitError(); as message) {
+          <p role="alert" class="mb-3 text-center text-sm text-danger">{{ message }}</p>
         }
 
         <button

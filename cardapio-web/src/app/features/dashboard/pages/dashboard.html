@@ -31,12 +31,21 @@
       }
 
       <p class="mt-auto pt-1 text-sm font-semibold">
-        @if (product.startingPrice !== null) {
+        @if (startingPrice(product); as fromPrice) {
           <span class="text-text-primary">A partir de </span>
+          <span [class.text-accent]="product.available">
+            {{ fromPrice | currency: 'BRL' : 'symbol' : '1.2-2' : 'pt-BR' }}
+          </span>
+        } @else {
+          @if (product.oldPrice !== null) {
+            <span class="mr-1 font-normal text-text-muted line-through">
+              {{ product.oldPrice | currency: 'BRL' : 'symbol' : '1.2-2' : 'pt-BR' }}
+            </span>
+          }
+          <span [class.text-accent]="product.available">
+            {{ product.price | currency: 'BRL' : 'symbol' : '1.2-2' : 'pt-BR' }}
+          </span>
         }
-        <span [class.text-accent]="product.available">
-          {{ (product.startingPrice ?? product.price) | currency: 'BRL' : 'symbol' : '1.2-2' : 'pt-BR' }}
-        </span>
       </p>
     </div>
 
@@ -67,9 +76,16 @@
   </div>
 } @else if (menu(); as menu) {
   @if (!menu.store.isOpen) {
-    <div role="status" class="mx-3 mt-5 rounded border border-notice-border bg-notice-bg p-3 text-center text-sm">
-      <p class="font-semibold">Loja fechada no momento</p>
-      <p class="text-text-secondary">Horário de funcionamento: {{ menu.store.openingHours }}</p>
+    <div
+      role="status"
+      class="mx-3 mt-5 rounded border border-notice-border bg-notice-bg p-3 text-center text-sm"
+    >
+      @if (menu.store.ordersPaused) {
+        <p class="font-semibold">Pedidos pausados no momento</p>
+      } @else {
+        <p class="font-semibold">Loja fechada no momento</p>
+        <p class="text-text-secondary">Horário de hoje: {{ todayHours() }}</p>
+      }
     </div>
   }
 
@@ -131,57 +147,63 @@
           <circle cx="12" cy="12" r="10" />
           <polyline points="12 6 12 12 16 14" />
         </svg>
-        <span>{{ menu.store.openingHours }}</span>
+        <span>Hoje: {{ todayHours() }}</span>
         <span
           class="inline-flex items-center gap-1.5"
-          [class.text-success]="menu.store.isOpen"
-          [class.text-danger]="!menu.store.isOpen"
+          [class.text-success]="!menu.store.ordersPaused && menu.store.isOpen"
+          [class.text-danger]="menu.store.ordersPaused || !menu.store.isOpen"
         >
           <span
             class="size-2.5 rounded-full"
-            [class.bg-success]="menu.store.isOpen"
-            [class.bg-danger]="!menu.store.isOpen"
+            [class.bg-success]="!menu.store.ordersPaused && menu.store.isOpen"
+            [class.bg-danger]="menu.store.ordersPaused || !menu.store.isOpen"
           ></span>
-          {{ menu.store.isOpen ? 'Aberto' : 'Fechado' }}
+          {{
+            menu.store.ordersPaused ? 'Pedidos pausados' : menu.store.isOpen ? 'Aberto' : 'Fechado'
+          }}
         </span>
       </p>
 
-      <p class="flex items-center gap-2">
-        <svg
-          viewBox="0 0 24 24"
-          class="size-4 shrink-0"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <circle cx="18.5" cy="17.5" r="3.5" />
-          <circle cx="5.5" cy="17.5" r="3.5" />
-          <circle cx="15" cy="5" r="1" />
-          <path d="M12 17.5V14l-3-3 4-3 2 3h2" />
-        </svg>
-        <span>Entrega: {{ menu.store.deliveryTime }}</span>
-      </p>
+      @if (deliveryTime(); as time) {
+        <p class="flex items-center gap-2">
+          <svg
+            viewBox="0 0 24 24"
+            class="size-4 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="18.5" cy="17.5" r="3.5" />
+            <circle cx="5.5" cy="17.5" r="3.5" />
+            <circle cx="15" cy="5" r="1" />
+            <path d="M12 17.5V14l-3-3 4-3 2 3h2" />
+          </svg>
+          <span>Entrega: {{ time }}</span>
+        </p>
+      }
 
-      <p class="flex items-center gap-2">
-        <svg
-          viewBox="0 0 24 24"
-          class="size-4 shrink-0"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-          <path d="M3 6h18" />
-          <path d="M16 10a4 4 0 0 1-8 0" />
-        </svg>
-        <span>Retirada: {{ menu.store.takeoutTime }}</span>
-      </p>
+      @if (takeoutTime(); as time) {
+        <p class="flex items-center gap-2">
+          <svg
+            viewBox="0 0 24 24"
+            class="size-4 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+            <path d="M3 6h18" />
+            <path d="M16 10a4 4 0 0 1-8 0" />
+          </svg>
+          <span>Retirada: {{ time }}</span>
+        </p>
+      }
     </div>
   </header>
 
@@ -190,8 +212,17 @@
       [routerLink]="['/pedido', orderId]"
       class="mx-3 mt-4 flex items-center justify-between rounded-lg border border-accent bg-accent-soft px-4 py-3 text-sm font-semibold text-accent"
     >
-      <span>Acompanhar pedido #{{ orderId }}</span>
-      <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <span>Acompanhar pedido</span>
+      <svg
+        viewBox="0 0 24 24"
+        class="size-4"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
         <path d="M9 18l6-6-6-6" />
       </svg>
     </a>

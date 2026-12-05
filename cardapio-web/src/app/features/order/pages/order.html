@@ -39,7 +39,7 @@
       <section
         class="flex flex-col items-center gap-2 rounded-lg border border-border bg-surface p-5 text-center shadow-card"
       >
-        <p class="text-sm text-text-secondary">Pedido #{{ order.id }}</p>
+        <p class="text-sm text-text-secondary">Pedido #{{ order.number }}</p>
         <p
           class="text-2xl font-semibold"
           [class.text-danger]="order.status === 'canceled'"
@@ -48,6 +48,9 @@
           {{ statusLabel() }}
         </p>
         <p class="text-xs text-text-muted">{{ order.createdAt | date: 'dd/MM/yyyy HH:mm' }}</p>
+        @if (order.status === 'canceled' && order.cancelReason) {
+          <p class="text-sm text-text-secondary">Motivo: {{ order.cancelReason }}</p>
+        }
       </section>
 
       <section class="flex flex-col gap-2">
@@ -90,12 +93,7 @@
 
         <div class="rounded-lg border border-border bg-surface p-3 text-sm text-text-secondary">
           @if (order.address; as address) {
-            <p>
-              {{ address.street }}, {{ address.number }} - {{ address.neighborhood }}
-              @if (address.complement) {
-                <span> ({{ address.complement }})</span>
-              }
-            </p>
+            <p>{{ address }}</p>
           } @else if (store(); as store) {
             <p>Retire em: {{ store.address }}</p>
           }

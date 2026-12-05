@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DashboardService } from '../../dashboard/services/dashboard.service';
 import { StoreInfo } from '../types/store';
+import { formatStoreHours } from '../../../shared/utils/store-hours';
 
 type TabId = 'about' | 'hours' | 'payment';
 
@@ -25,6 +26,11 @@ export class StoreInfoPage {
   protected readonly error = signal(false);
   protected readonly activeTab = signal<TabId>('about');
 
+  protected readonly hours = computed(() => {
+    const store = this.store();
+    return store ? formatStoreHours(store.hours) : [];
+  });
+
   constructor() {
     this.load();
   }
@@ -45,7 +51,15 @@ export class StoreInfoPage {
     });
   }
 
-  protected mapUrl(store: StoreInfo) {
+  protected mapUrl(store: StoreInfo): string | null {
+    if (store.latitude === null || store.longitude === null) return null;
     return `https://www.google.com/maps/search/?api=1&query=${store.latitude},${store.longitude}`;
+  }
+
+  protected formatWhatsapp(digits: string): string {
+    const local = digits.length > 11 && digits.startsWith('55') ? digits.slice(2) : digits;
+    if (local.length === 11) return `(${local.slice(0, 2)}) ${local.slice(2, 7)}-${local.slice(7)}`;
+    if (local.length === 10) return `(${local.slice(0, 2)}) ${local.slice(2, 6)}-${local.slice(6)}`;
+    return digits;
   }
 }

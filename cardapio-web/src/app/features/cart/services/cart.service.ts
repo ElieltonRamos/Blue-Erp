@@ -54,6 +54,29 @@ const signature = (input: Required<AddToCartInput>) =>
     input.observation.trim(),
   ].join('|');
 
+/** Atualiza nome e preço das opções pelo cardápio atual. null se alguma opção sumiu ou ficou indisponível. */
+const refreshSelections = (
+  product: Product,
+  selections: CartSelection[],
+): CartSelection[] | null => {
+  const refreshed: CartSelection[] = [];
+
+  for (const selection of selections) {
+    const group = product.optionGroups.find((g) => g.id === selection.groupId);
+    const option = group?.options.find((o) => o.id === selection.optionId);
+    if (!group || !option || !option.available) return null;
+
+    refreshed.push({
+      ...selection,
+      groupName: group.name,
+      name: option.name,
+      price: option.price,
+    });
+  }
+
+  return refreshed;
+};
+
 @Injectable({ providedIn: 'root' })
 export class CartService {
   private nextLineId = 1;
@@ -134,6 +157,31 @@ export class CartService {
     this.items.update((items) =>
       items.map((item) => (item.lineId === lineId ? { ...item, observation } : item)),
     );
+  }
+
+  /**
+   * Atualiza produtos, opções e preços do carrinho a partir do cardápio atual.
+   * Remove as linhas cujo produto ou opção sumiu ou ficou indisponível e devolve os nomes removidos.
+   */
+  sync(products: Product[]): string[] {
+    const byId = new Map(products.map((product) => [product.id, product]));
+    const removed: string[] = [];
+    const kept: CartItem[] = [];
+
+    for (const item of this.items()) {
+      const product = byId.get(item.product.id);
+      const selections = product ? refreshSelections(product, item.selections) : null;
+
+      if (!product || !product.available || !selections) {
+        removed.push(item.product.name);
+        continue;
+      }
+
+      kept.push({ ...item, product, selections });
+    }
+
+    this.items.set(kept);
+    return removed;
   }
 
   clear() {

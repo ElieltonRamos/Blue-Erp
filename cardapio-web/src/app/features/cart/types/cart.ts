@@ -1,4 +1,4 @@
-import { Product } from "../../dashboard/types/dashboard";
+import { Product } from '../../dashboard/types/dashboard';
 
 export interface CartItem {
   product: Product;

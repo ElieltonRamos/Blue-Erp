@@ -45,13 +45,17 @@
           }
 
           <p class="font-semibold text-accent">
-            @if (product.startingPrice !== null) {
+            @if (fromPrice(); as from) {
               <span>A partir de </span>
+              {{ from | currency: 'BRL' : 'symbol' : '1.2-2' : 'pt-BR' }}
+            } @else {
+              @if (product.oldPrice !== null) {
+                <span class="mr-1 font-normal text-text-muted line-through">
+                  {{ product.oldPrice | currency: 'BRL' : 'symbol' : '1.2-2' : 'pt-BR' }}
+                </span>
+              }
+              {{ product.price | currency: 'BRL' : 'symbol' : '1.2-2' : 'pt-BR' }}
             }
-            {{
-              product.startingPrice ?? product.price
-                | currency: 'BRL' : 'symbol' : '1.2-2' : 'pt-BR'
-            }}
           </p>
         </section>
 
@@ -190,8 +194,12 @@
             role="alert"
             class="mx-4 mb-3 rounded border border-notice-border bg-notice-bg p-3 text-center text-sm"
           >
-            <p class="font-semibold">Loja fechada no momento</p>
-            <p class="text-text-secondary">Horário de funcionamento: {{ store()?.openingHours }}</p>
+            @if (store()?.ordersPaused) {
+              <p class="font-semibold">Pedidos pausados no momento</p>
+            } @else {
+              <p class="font-semibold">Loja fechada no momento</p>
+              <p class="text-text-secondary">Horário de hoje: {{ todayHours() }}</p>
+            }
           </div>
         }
 

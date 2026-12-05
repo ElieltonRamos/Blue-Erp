@@ -57,26 +57,30 @@
         <section class="flex flex-col gap-2">
           <h2 class="text-xl font-semibold">Endereço</h2>
           <p class="text-text-secondary">{{ store.address }}</p>
-          <a
-            [href]="mapUrl(store)"
-            target="_blank"
-            rel="noopener"
-            class="w-fit text-sm font-semibold text-accent hover:text-accent-hover"
-          >
-            Ver no mapa
-          </a>
+          @if (mapUrl(store); as url) {
+            <a
+              [href]="url"
+              target="_blank"
+              rel="noopener"
+              class="w-fit text-sm font-semibold text-accent hover:text-accent-hover"
+            >
+              Ver no mapa
+            </a>
+          }
         </section>
 
         <section class="flex flex-col gap-2">
           <h2 class="text-xl font-semibold">Contato</h2>
-          <a
-            [href]="'https://wa.me/' + store.whatsapp"
-            target="_blank"
-            rel="noopener"
-            class="w-fit text-text-secondary hover:text-text-primary"
-          >
-            WhatsApp: {{ store.phone }}
-          </a>
+          @if (store.whatsapp) {
+            <a
+              [href]="'https://wa.me/' + store.whatsapp"
+              target="_blank"
+              rel="noopener"
+              class="w-fit text-text-secondary hover:text-text-primary"
+            >
+              WhatsApp: {{ formatWhatsapp(store.whatsapp) }}
+            </a>
+          }
           <a
             [href]="'tel:' + store.phone"
             class="w-fit text-text-secondary hover:text-text-primary"
@@ -104,10 +108,10 @@
         <section class="flex flex-col gap-2">
           <h2 class="text-xl font-semibold">Horários</h2>
           <ul class="flex flex-col divide-y divide-border-subtle">
-            @for (item of store.hours; track item.day) {
-              <li class="flex justify-between py-2 text-text-secondary">
-                <span>{{ item.day }}</span>
-                <span>{{ item.open }} - {{ item.close }}</span>
+            @for (item of hours(); track item.days) {
+              <li class="flex justify-between gap-4 py-2 text-text-secondary">
+                <span>{{ item.days }}</span>
+                <span class="text-right">{{ item.times }}</span>
               </li>
             }
           </ul>
