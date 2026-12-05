@@ -12,6 +12,7 @@ import {
   AddOrderItemsDto,
   RemoveOrderItemsDto,
   UpdateServiceChargeDto,
+  OnlineOrderStatus,
 } from '../types/order';
 import { FilterProductParams, Product } from '../../products/types/product';
 import { PaginatedResponse } from '../../../core/guards/types/paginator';
@@ -72,8 +73,8 @@ export class OrderService {
     return this.client.post<Order>(`${this.apiUrl}/${id}/reopen`, {});
   }
 
-  cancelOrder(id: number): Observable<Order> {
-    return this.client.patch<Order>(`${this.apiUrl}/${id}/cancel`, {});
+  cancelOrder(id: number, reason?: string): Observable<Order> {
+    return this.client.patch<Order>(`${this.apiUrl}/${id}/cancel`, { reason });
   }
 
   getByCode(code: string): Observable<Product> {
@@ -109,5 +110,9 @@ export class OrderService {
 
   reprint(orderId: number, data: ReprintOrderDto): Observable<void> {
     return this.client.post<void>(`${this.apiUrl}/${orderId}/reprint`, data);
+  }
+
+  updateOnlineStatus(id: number, status: OnlineOrderStatus): Observable<Order> {
+    return this.client.patch<Order>(`${this.apiUrl}/${id}/online-status`, { status });
   }
 }

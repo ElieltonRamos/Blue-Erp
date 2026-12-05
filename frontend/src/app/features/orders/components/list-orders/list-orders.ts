@@ -1,12 +1,14 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { EditOrderModal } from '../edit-order-modal/edit-order-modal';
-import { Order, OrderStatus } from '../../types/order';
+import { OnlineOrderStatus, Order, OrderStatus } from '../../types/order';
 import { NotificationService } from '../../../../shared/toastr/notification.service';
 import { alertConfirm } from '../../../../shared/alerts/custom-alerts';
 import { OrderService } from '../../services/order.service';
+import { OnlineOrdersPollingService } from '../../services/online-orders-polling.service';
 import { ModalOrderNote } from '../modal-order-note/modal-order-note';
 
 @Component({
@@ -19,12 +21,16 @@ export class ListOrders implements OnInit {
   private cdr = inject(ChangeDetectorRef);
   private orderService = inject(OrderService);
   private router = inject(Router);
+  private destroyRef = inject(DestroyRef);
+  private polling = inject(OnlineOrdersPollingService);
 
   searchName: string = '';
   searchTable: string = '';
   searchWaiterOpen: string = '';
   searchWaiterClose: string = '';
   statusFilter: string = 'all';
+  originFilter: string = 'all';
+  onlineStatusFilter: string = 'all';
   startDate: string = '';
   endDate: string = '';
   currentPage: number = 1;
@@ -40,9 +46,16 @@ export class ListOrders implements OnInit {
   isModalOpen: boolean = false;
   selectedOrder: Order | null = null;
 
+  detailOrder: Order | null = null;
+  cancelOnlineOrder: Order | null = null;
+  cancelReason: string = '';
+  isCancelling: boolean = false;
+  advancingOrderId: number | null = null;
+
   ngOnInit(): void {
     this.setDefaultDates();
     this.loadOrders();
+    this.polling.newOrder$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.loadOrders(true));
   }
 
   private setDefaultDates(): void {
@@ -56,8 +69,9 @@ export class ListOrders implements OnInit {
     this.startDate = `${year}-${month}-${day}`;
     this.endDate = `${year}-${month}-${day}`;
   }
-  loadOrders(): void {
-    this.isLoading = true;
+
+  loadOrders(silent: boolean = false): void {
+    if (!silent) this.isLoading = true;
 
     this.orderService
       .getOrders({
@@ -66,6 +80,8 @@ export class ListOrders implements OnInit {
         searchWaiterOpen: this.searchWaiterOpen || undefined,
         searchWaiterClose: this.searchWaiterClose || undefined,
         status: this.statusFilter !== 'all' ? (this.statusFilter as OrderStatus) : undefined,
+        locationId: this.originFilter !== 'all' ? this.originFilter : undefined,
+        onlineStatus: this.onlineStatusFilter !== 'all' ? (this.onlineStatusFilter as OnlineOrderStatus) : undefined,
         startDate: this.startDate || undefined,
         endDate: this.endDate || undefined,
         page: this.currentPage,
@@ -99,9 +115,15 @@ export class ListOrders implements OnInit {
     this.searchWaiterOpen = '';
     this.searchWaiterClose = '';
     this.statusFilter = 'all';
+    this.originFilter = 'all';
+    this.onlineStatusFilter = 'all';
     this.setDefaultDates();
     this.currentPage = 1;
     this.loadOrders();
+  }
+
+  isOnline(order: Order): boolean {
+    return !!order.publicToken;
   }
 
   getStatusLabel(status: OrderStatus): string {
@@ -113,6 +135,7 @@ export class ListOrders implements OnInit {
     };
     return labels[status];
   }
+
   getStatusClass(status: OrderStatus): string {
     const styles: Record<OrderStatus, string> = {
       OPEN: 'bg-success/20 text-success border border-success/30',
@@ -123,8 +146,79 @@ export class ListOrders implements OnInit {
     return styles[status];
   }
 
+  getOnlineStatusLabel(status: OnlineOrderStatus): string {
+    const labels: Record<OnlineOrderStatus, string> = {
+      RECEIVED: 'Aguardando aceite',
+      PREPARING: 'Em preparo',
+      OUT_FOR_DELIVERY: 'Saiu para entrega',
+      READY_FOR_PICKUP: 'Pronto para retirada',
+      COMPLETED: 'Concluído',
+      CANCELED: 'Cancelado',
+    };
+    return labels[status];
+  }
+
+  getOnlineStatusClass(status: OnlineOrderStatus): string {
+    const styles: Record<OnlineOrderStatus, string> = {
+      RECEIVED: 'bg-warning/20 text-warning border border-warning/30',
+      PREPARING: 'bg-info/20 text-info border border-info/30',
+      OUT_FOR_DELIVERY: 'bg-info/20 text-info border border-info/30',
+      READY_FOR_PICKUP: 'bg-info/20 text-info border border-info/30',
+      COMPLETED: 'bg-success/20 text-success border border-success/30',
+      CANCELED: 'bg-danger/20 text-danger border border-danger/30',
+    };
+    return styles[status];
+  }
+
+  getAdvanceLabel(order: Order, next: OnlineOrderStatus): string {
+    if (next === 'PREPARING') return order.onlineStatus === 'RECEIVED' ? 'Aceitar' : 'Em preparo';
+    const labels: Partial<Record<OnlineOrderStatus, string>> = {
+      OUT_FOR_DELIVERY: 'Saiu para entrega',
+      READY_FOR_PICKUP: 'Pronto para retirada',
+      COMPLETED: 'Concluir',
+    };
+    return labels[next] ?? next;
+  }
+
   getTypeLabel(type: string): string {
-    return type === 'DINE_IN' ? 'Mesa' : 'Entrega';
+    const labels: Record<string, string> = { DINE_IN: 'Mesa', DELIVERY: 'Entrega', PICKUP: 'Retirada' };
+    return labels[type] ?? type;
+  }
+
+  formatPhone(phone?: string | null): string {
+    if (!phone) return '-';
+    const digits = phone.replace(/\D/g, '');
+    if (digits.length === 11) return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+    if (digits.length === 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+    return phone;
+  }
+
+  advanceOnlineStatus(order: Order, next: OnlineOrderStatus): void {
+    this.advancingOrderId = order.id;
+
+    this.orderService.updateOnlineStatus(order.id, next).subscribe({
+      next: () => {
+        this.advancingOrderId = null;
+        this.notification.success('Andamento do pedido atualizado');
+        this.loadOrders(true);
+        this.polling.refresh();
+      },
+      error: (error) => {
+        console.error('Erro ao atualizar andamento do pedido:', error);
+        this.advancingOrderId = null;
+        this.notification.error(error?.error?.message ?? 'Erro ao atualizar andamento do pedido');
+        this.loadOrders(true);
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  openDetails(order: Order): void {
+    this.detailOrder = order;
+  }
+
+  closeDetails(): void {
+    this.detailOrder = null;
   }
 
   editOrder(orderId: number): void {
@@ -168,6 +262,14 @@ export class ListOrders implements OnInit {
   }
 
   async cancelOrder(orderId: number): Promise<void> {
+    const order = this.orders.find((o) => o.id === orderId);
+
+    if (order && this.isOnline(order)) {
+      this.cancelOnlineOrder = order;
+      this.cancelReason = '';
+      return;
+    }
+
     const confirmed = await alertConfirm('Deseja realmente cancelar este pedido?');
 
     if (confirmed) {
@@ -178,10 +280,44 @@ export class ListOrders implements OnInit {
         },
         error: (error) => {
           console.error('Erro ao cancelar pedido:', error);
-          this.notification.error('Erro ao cancelar pedido');
+          this.notification.error(error?.error?.message ?? 'Erro ao cancelar pedido');
         },
       });
     }
+  }
+
+  closeCancelModal(): void {
+    this.cancelOnlineOrder = null;
+    this.cancelReason = '';
+    this.isCancelling = false;
+  }
+
+  confirmCancelOnline(): void {
+    const order = this.cancelOnlineOrder;
+    const reason = this.cancelReason.trim();
+    if (!order) return;
+
+    if (!reason) {
+      this.notification.error('Informe o motivo do cancelamento');
+      return;
+    }
+
+    this.isCancelling = true;
+
+    this.orderService.cancelOrder(order.id, reason).subscribe({
+      next: () => {
+        this.notification.success('Pedido cancelado com sucesso');
+        this.closeCancelModal();
+        this.loadOrders();
+        this.polling.refresh();
+      },
+      error: (error) => {
+        console.error('Erro ao cancelar pedido:', error);
+        this.isCancelling = false;
+        this.notification.error(error?.error?.message ?? 'Erro ao cancelar pedido');
+        this.cdr.detectChanges();
+      },
+    });
   }
 
   printOrder(orderId: number): void {

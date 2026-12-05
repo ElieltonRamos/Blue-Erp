@@ -1,3 +1,11 @@
+export interface OrderItemOption {
+  optionId: number;
+  materialId: number | null;
+  name: string;
+  quantity: number;
+  price: number;
+}
+
 export interface OrderItem {
   id?: number;
   productId: number;
@@ -9,11 +17,16 @@ export interface OrderItem {
   observation?: string;
   serviceCharge?: number;
   kitchenReadyAt?: Date;
+  selectedOptions?: OrderItemOption[] | null;
 }
 
 export type OrderStatus = 'OPEN' | 'CLOSED' | 'CANCELED' | 'PAID';
-export type OrderType = 'DINE_IN' | 'DELIVERY';
-export type OrderLocation = 'LOCAL_01' | 'LOCAL_02' | 'LOCAL_03' | 'DELIVERY';
+export type OrderType = 'DINE_IN' | 'DELIVERY' | 'PICKUP';
+export type OrderLocation = 'LOCAL_01' | 'LOCAL_02' | 'LOCAL_03' | 'DELIVERY' | 'ONLINE';
+
+export type OnlineOrderStatus = 'RECEIVED' | 'PREPARING' | 'OUT_FOR_DELIVERY' | 'READY_FOR_PICKUP' | 'COMPLETED' | 'CANCELED';
+
+export type OnlinePaymentType = 'PIX' | 'CARD' | 'CASH';
 
 export interface Order {
   id: number;
@@ -48,6 +61,17 @@ export interface Order {
     id: number;
     username: string;
   };
+  publicToken?: string | null;
+  onlineStatus?: OnlineOrderStatus | null;
+  onlineNextStatuses?: OnlineOrderStatus[];
+  customerPhone?: string | null;
+  paymentMethod?: OnlinePaymentType | null;
+  paymentLabel?: string | null;
+  changeFor?: number | null;
+  subtotal?: number | null;
+  deliveryFee?: number;
+  acceptedAt?: Date | null;
+  cancelReason?: string | null;
 }
 
 export interface ReprintOrderDto {
@@ -89,6 +113,8 @@ export interface OrderFilters {
   endDate?: string;
   page?: number;
   limit?: number;
+  locationId?: string;
+  onlineStatus?: OnlineOrderStatus;
 }
 
 export interface OrderPaginatedResponse {

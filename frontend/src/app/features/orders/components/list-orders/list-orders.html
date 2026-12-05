@@ -137,7 +137,7 @@
     </div>
 
     <!-- Row 3 -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mt-4">
       <div>
         <label class="text-text-secondary text-sm mb-2 block">Data Fim</label>
         <input
@@ -145,6 +145,31 @@
           [(ngModel)]="endDate"
           class="w-full bg-surface border border-border rounded-lg px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent transition-colors"
         />
+      </div>
+      <div>
+        <label class="text-text-secondary text-sm mb-2 block">Origem</label>
+        <select
+          [(ngModel)]="originFilter"
+          class="w-full bg-surface border border-border rounded-lg px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent transition-colors appearance-none cursor-pointer"
+        >
+          <option value="all">Todas</option>
+          <option value="ONLINE">Online</option>
+        </select>
+      </div>
+      <div>
+        <label class="text-text-secondary text-sm mb-2 block">Status Online</label>
+        <select
+          [(ngModel)]="onlineStatusFilter"
+          class="w-full bg-surface border border-border rounded-lg px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent transition-colors appearance-none cursor-pointer"
+        >
+          <option value="all">Todos</option>
+          <option value="RECEIVED">Aguardando aceite</option>
+          <option value="PREPARING">Em preparo</option>
+          <option value="OUT_FOR_DELIVERY">Saiu para entrega</option>
+          <option value="READY_FOR_PICKUP">Pronto para retirada</option>
+          <option value="COMPLETED">Concluído</option>
+          <option value="CANCELED">Cancelado</option>
+        </select>
       </div>
     </div>
 
@@ -234,6 +259,12 @@
                 <circle cx="12" cy="7" r="4"></circle>
               </svg>
               <span class="text-text-primary font-medium">{{ order.customerName }}</span>
+              <span
+                *ngIf="isOnline(order)"
+                class="bg-accent/20 text-accent border border-accent/30 px-2 py-0.5 rounded-full text-xs font-medium"
+              >
+                Online
+              </span>
             </div>
           </td>
           <td class="py-4 px-4">
@@ -241,6 +272,7 @@
               🪑 {{ order.tableNumber ?? order.table }}
             </span>
             <span *ngIf="order.type === 'DELIVERY'" class="text-delivery text-sm font-medium"> 🚚 Delivery </span>
+            <span *ngIf="order.type === 'PICKUP'" class="text-delivery text-sm font-medium"> 🛍️ Retirada </span>
           </td>
           <td class="py-4 px-4">
             <div class="text-text-secondary text-sm">
@@ -254,14 +286,45 @@
             <span *ngIf="order.serviceCharge" class="text-warning text-xs block">
               Taxa de Serviço: R$ {{ order.serviceCharge!.toFixed(2) }}
             </span>
-          </td>
-          <td class="py-4 px-4">
-            <span [class]="'px-3 py-1 rounded-full text-xs font-medium ' + getStatusClass(order.status)">
-              {{ getStatusLabel(order.status) }}
+            <span *ngIf="order.deliveryFee" class="text-text-muted text-xs block">
+              Entrega: R$ {{ order.deliveryFee.toFixed(2) }}
             </span>
           </td>
           <td class="py-4 px-4">
+            <div class="flex flex-col gap-1 items-start">
+              <span [class]="'px-3 py-1 rounded-full text-xs font-medium ' + getStatusClass(order.status)">
+                {{ getStatusLabel(order.status) }}
+              </span>
+              <span
+                *ngIf="order.onlineStatus"
+                [class]="'px-3 py-1 rounded-full text-xs font-medium ' + getOnlineStatusClass(order.onlineStatus)"
+              >
+                {{ getOnlineStatusLabel(order.onlineStatus) }}
+              </span>
+            </div>
+          </td>
+          <td class="py-4 px-4">
             <div class="flex gap-2">
+              <ng-container *ngIf="isOnline(order)">
+                <button
+                  (click)="openDetails(order)"
+                  title="Detalhes"
+                  class="bg-overlay hover:bg-border text-text-primary p-2 rounded-lg transition-colors"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                </button>
+                <button
+                  *ngFor="let next of order.onlineNextStatuses"
+                  (click)="advanceOnlineStatus(order, next)"
+                  [disabled]="advancingOrderId === order.id"
+                  class="bg-accent hover:bg-accent-hover text-btn-text px-3 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+                >
+                  {{ getAdvanceLabel(order, next) }}
+                </button>
+              </ng-container>
               <button
                 (click)="editOrder(order.id)"
                 title="Editar"
@@ -285,7 +348,7 @@
               <button
                 *ngIf="order.status === 'OPEN' || order.status === 'CLOSED'"
                 (click)="cancelOrder(order.id)"
-                title="Cancelar"
+                [title]="order.onlineStatus === 'RECEIVED' ? 'Recusar' : 'Cancelar'"
                 class="bg-danger hover:bg-danger/80 text-btn-text p-2 rounded-lg transition-colors"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -344,3 +407,114 @@
 </div>
 
 <app-modal-order-note [isOpen]="isPrintModalOpen" [orderData]="selectedOrderForPrint!" (closeModal)="closePrintModal()" />
+
+@if (detailOrder; as order) {
+  <div class="fixed inset-0 bg-backdrop flex items-center justify-center z-50 p-4" (click)="closeDetails()">
+    <div
+      class="bg-surface border border-border rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="flex justify-between items-center mb-4">
+        <h2 class="text-xl font-bold text-text-primary">Pedido online #{{ order.id }}</h2>
+        <button (click)="closeDetails()" class="text-text-muted hover:text-text-primary text-2xl leading-none">×</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 text-sm">
+        <div>
+          <span class="text-text-muted block">Cliente</span>
+          <span class="text-text-primary font-medium">{{ order.customerName }}</span>
+        </div>
+        <div>
+          <span class="text-text-muted block">Telefone</span>
+          <span class="text-text-primary font-medium">{{ formatPhone(order.customerPhone) }}</span>
+        </div>
+        <div>
+          <span class="text-text-muted block">Recebimento</span>
+          <span class="text-text-primary font-medium">{{ getTypeLabel(order.type) }}</span>
+        </div>
+        <div *ngIf="order.address">
+          <span class="text-text-muted block">Endereço</span>
+          <span class="text-text-primary font-medium">{{ order.address }}</span>
+        </div>
+        <div>
+          <span class="text-text-muted block">Pagamento</span>
+          <span class="text-text-primary font-medium">{{ order.paymentLabel ?? '-' }}</span>
+          <span *ngIf="order.paymentMethod === 'CASH' && order.changeFor" class="text-text-secondary block">
+            Troco para R$ {{ order.changeFor.toFixed(2) }}
+          </span>
+        </div>
+        <div *ngIf="order.onlineStatus">
+          <span class="text-text-muted block">Andamento</span>
+          <span [class]="'px-3 py-1 rounded-full text-xs font-medium ' + getOnlineStatusClass(order.onlineStatus)">
+            {{ getOnlineStatusLabel(order.onlineStatus) }}
+          </span>
+        </div>
+      </div>
+
+      <div *ngIf="order.cancelReason" class="bg-danger/10 border border-danger/30 rounded-lg p-3 mb-4 text-sm">
+        <span class="text-danger font-medium block">Motivo do cancelamento</span>
+        <span class="text-text-primary">{{ order.cancelReason }}</span>
+      </div>
+
+      <div class="border-t border-border pt-4 mb-4">
+        <div *ngFor="let item of order.items" class="mb-3">
+          <div class="flex justify-between text-text-primary">
+            <span
+              ><span class="text-qty">{{ item.quantity }}x</span> {{ item.name }}</span
+            >
+            <span>R$ {{ item.total.toFixed(2) }}</span>
+          </div>
+          <div *ngFor="let option of item.selectedOptions ?? []" class="text-text-secondary text-sm pl-6">
+            + {{ option.quantity }}x {{ option.name }}
+          </div>
+          <div *ngIf="item.observation" class="text-text-muted text-sm pl-6">Obs.: {{ item.observation }}</div>
+        </div>
+      </div>
+
+      <div class="border-t border-border pt-4 text-sm space-y-1">
+        <div class="flex justify-between text-text-secondary">
+          <span>Subtotal</span><span>R$ {{ (order.subtotal ?? 0).toFixed(2) }}</span>
+        </div>
+        <div class="flex justify-between text-text-secondary">
+          <span>Taxa de entrega</span><span>R$ {{ (order.deliveryFee ?? 0).toFixed(2) }}</span>
+        </div>
+        <div class="flex justify-between text-success font-bold text-lg">
+          <span>Total</span><span>R$ {{ order.total.toFixed(2) }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+@if (cancelOnlineOrder; as order) {
+  <div class="fixed inset-0 bg-backdrop flex items-center justify-center z-50 p-4">
+    <div class="bg-surface border border-border rounded-2xl shadow-2xl w-full max-w-md p-6">
+      <h2 class="text-xl font-bold text-text-primary mb-2">
+        {{ order.onlineStatus === 'RECEIVED' ? 'Recusar' : 'Cancelar' }} pedido #{{ order.id }}
+      </h2>
+      <p class="text-text-secondary text-sm mb-4">O cliente verá o motivo na tela de acompanhamento.</p>
+      <textarea
+        [(ngModel)]="cancelReason"
+        maxlength="255"
+        rows="3"
+        placeholder="Motivo"
+        class="w-full bg-surface-alt border border-border rounded-lg px-4 py-2.5 text-text-primary placeholder-text-muted focus:outline-none focus:border-accent transition-colors"
+      ></textarea>
+      <div class="flex gap-3 mt-4">
+        <button
+          (click)="closeCancelModal()"
+          class="flex-1 bg-overlay hover:bg-border text-text-primary px-6 py-2.5 rounded-lg font-medium transition-colors"
+        >
+          Voltar
+        </button>
+        <button
+          (click)="confirmCancelOnline()"
+          [disabled]="isCancelling || !cancelReason.trim()"
+          class="flex-1 bg-danger hover:bg-danger/80 text-btn-text px-6 py-2.5 rounded-lg font-medium transition-colors disabled:opacity-50"
+        >
+          Confirmar
+        </button>
+      </div>
+    </div>
+  </div>
+}
