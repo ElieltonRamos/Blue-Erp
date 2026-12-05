@@ -214,6 +214,13 @@ export class CheckoutPage {
   }
 
   private errorMessage(err: HttpErrorResponse): string {
+    if (err.status === 0) {
+      return 'Não foi possível conectar à loja. Verifique sua internet e tente novamente.';
+    }
+    if (err.status >= 500) {
+      return 'A loja está com instabilidade no momento. Tente novamente em alguns instantes.';
+    }
+
     const message = err.error?.message;
     if (Array.isArray(message) && message.length) return message.join(' ');
     if (typeof message === 'string' && message) return message;

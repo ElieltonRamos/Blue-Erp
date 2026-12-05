@@ -17,6 +17,7 @@ import { ProductDetail } from '../../../shared/components/product-detail/product
 import { OrderService } from '../../order/services/order.service';
 import { startingPrice } from '../../../shared/utils/starting-price';
 import { formatDeliveryTime, formatTodayHours } from '../../../shared/utils/store-hours';
+import { loadErrorMessage } from '../../../shared/utils/http-error';
 
 const normalize = (text: string) =>
   text
@@ -43,10 +44,9 @@ export class Dashboard {
 
   protected readonly menu = signal<Menu | null>(null);
   protected readonly loading = signal(true);
-  protected readonly error = signal(false);
   protected readonly search = signal('');
   protected readonly activeCategoryId = signal<number | null>(null);
-  // junto das outras propriedades da classe:
+  protected readonly error = signal<string | null>(null);
   protected readonly startingPrice = startingPrice;
 
   protected readonly todayHours = computed(() => {
@@ -135,7 +135,7 @@ export class Dashboard {
 
   protected load() {
     this.loading.set(true);
-    this.error.set(false);
+    this.error.set(null);
 
     this.dashboardService.getMenu().subscribe({
       next: (menu) => {
@@ -143,8 +143,8 @@ export class Dashboard {
         this.activeCategoryId.set(menu.categories[0]?.id ?? null);
         this.loading.set(false);
       },
-      error: () => {
-        this.error.set(true);
+      error: (err) => {
+        this.error.set(loadErrorMessage(err));
         this.loading.set(false);
       },
     });
