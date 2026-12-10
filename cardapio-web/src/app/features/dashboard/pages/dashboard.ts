@@ -47,6 +47,7 @@ export class Dashboard {
   protected readonly search = signal('');
   protected readonly activeCategoryId = signal<number | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly logoFailed = signal(false);
   protected readonly startingPrice = startingPrice;
 
   protected readonly todayHours = computed(() => {
@@ -136,6 +137,7 @@ export class Dashboard {
   protected load() {
     this.loading.set(true);
     this.error.set(null);
+    this.logoFailed.set(false);
 
     this.dashboardService.getMenu().subscribe({
       next: (menu) => {

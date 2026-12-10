@@ -237,6 +237,57 @@
     </div>
   </section>
 
+  <!-- Logo do cardápio online -->
+  <section>
+    <h2 class="text-lg font-semibold mb-4" [style.color]="'var(--color-text-primary)'">Logo do Cardápio Online</h2>
+
+    <div class="flex items-center gap-6">
+      <div
+        class="size-24 shrink-0 rounded-lg border-2 flex items-center justify-center overflow-hidden"
+        [style.background-color]="'var(--color-surface-alt)'"
+        [style.border-color]="'var(--color-border)'"
+      >
+        @if (logoSrc; as src) {
+          <img [src]="src" alt="Logo da empresa" class="size-full object-contain" />
+        } @else {
+          <span class="text-xs text-center px-2" [style.color]="'var(--color-text-muted)'">Sem logo</span>
+        }
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <div class="flex gap-3">
+          <button
+            type="button"
+            (click)="logoInput.click()"
+            [disabled]="isUploadingLogo"
+            [class.opacity-50]="isUploadingLogo"
+            class="px-4 py-2 rounded-lg text-white font-medium transition-all duration-200"
+            [style.background-color]="'var(--color-accent)'"
+          >
+            {{ isUploadingLogo ? 'Enviando...' : logoUrl ? 'Trocar logo' : 'Enviar logo' }}
+          </button>
+
+          @if (logoUrl) {
+            <button
+              type="button"
+              (click)="removeLogo()"
+              [disabled]="isUploadingLogo"
+              [class.opacity-50]="isUploadingLogo"
+              class="px-4 py-2 rounded-lg font-medium border-2 transition-all duration-200"
+              [style.color]="'var(--color-danger)'"
+              [style.border-color]="'var(--color-danger)'"
+            >
+              Remover
+            </button>
+          }
+        </div>
+        <p class="text-xs" [style.color]="'var(--color-text-muted)'">JPEG, PNG ou WebP, até 2 MB.</p>
+      </div>
+
+      <input #logoInput type="file" accept="image/jpeg,image/png,image/webp" class="hidden" (change)="onLogoSelected($event)" />
+    </div>
+  </section>
+
   <div class="flex justify-end">
     <button
       type="submit"

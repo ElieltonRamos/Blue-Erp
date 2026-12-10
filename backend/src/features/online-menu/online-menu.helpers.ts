@@ -159,5 +159,6 @@ export function toPublicGroupType(type: OptionGroupType): 'single' | 'multiple' 
  * (ex.: /uploads/products/{uuid}.webp). baseUrl é a PUBLIC_BASE_URL, sem barra final.
  */
 export function toPublicImageUrl(path: string | null, baseUrl: string): string | null {
-  return path ? `${baseUrl}${path}` : null;
+  if (!path) return null;
+  return /^https?:\/\//i.test(path) ? path : `${baseUrl}${path}`;
 }

@@ -3,6 +3,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { CompanyService } from '../../services/company.service';
 import { NotificationService } from '../../../../shared/toastr/notification.service';
 import { Company } from '../../types/company';
+import { alertConfirm } from '../../../../shared/alerts/custom-alerts';
+import { environment } from '../../../../core/services/environment';
 
 const FIELD_LABELS: Record<string, string> = {
   cnpj: 'CNPJ',
@@ -21,6 +23,9 @@ const FIELD_LABELS: Record<string, string> = {
   state: 'UF',
 };
 
+const LOGO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const LOGO_MAX_SIZE = 2 * 1024 * 1024;
+
 @Component({
   selector: 'app-company-registration',
   imports: [ReactiveFormsModule],
@@ -31,6 +36,8 @@ export class CompanyRegistration implements OnInit {
   private companyService = inject(CompanyService);
   private notification = inject(NotificationService);
   private cdr = inject(ChangeDetectorRef);
+  logoUrl: string | null = null;
+  isUploadingLogo = false;
 
   dirtyChange = output<boolean>();
 
@@ -87,6 +94,7 @@ export class CompanyRegistration implements OnInit {
   ngOnInit(): void {
     this.form.valueChanges.subscribe(() => this.dirtyChange.emit(this.form.dirty));
     this.load();
+    this.loadLogo();
   }
 
   private load(): void {
@@ -138,6 +146,76 @@ export class CompanyRegistration implements OnInit {
       error: () => {
         this.notification.error('Erro ao atualizar empresa');
         this.isLoading = false;
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  /** Endereço completo da logo para a pré-visualização (o backend guarda o caminho relativo). */
+  get logoSrc(): string | null {
+    if (!this.logoUrl) return null;
+    if (/^https?:\/\//i.test(this.logoUrl)) return this.logoUrl;
+    return `${new URL(environment.apiUrl).origin}${this.logoUrl}`;
+  }
+
+  private loadLogo(): void {
+    this.companyService.getOnlineMenuLogo().subscribe({
+      next: (logoUrl) => {
+        this.logoUrl = logoUrl;
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        // sem empresa cadastrada ainda: a logo fica vazia
+      },
+    });
+  }
+
+  onLogoSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    if (!LOGO_TYPES.includes(file.type)) {
+      this.notification.error('Formato inválido. Use JPEG, PNG ou WebP');
+      return;
+    }
+    if (file.size > LOGO_MAX_SIZE) {
+      this.notification.error('A imagem deve ter no máximo 2 MB');
+      return;
+    }
+
+    this.isUploadingLogo = true;
+    this.companyService.uploadLogo(file).subscribe({
+      next: (logoUrl) => {
+        this.logoUrl = logoUrl;
+        this.isUploadingLogo = false;
+        this.notification.success('Logo atualizada com sucesso');
+        this.cdr.detectChanges();
+      },
+      error: (error) => {
+        this.notification.error(error?.error?.message ?? 'Erro ao enviar a logo');
+        this.isUploadingLogo = false;
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  async removeLogo(): Promise<void> {
+    const confirmed = await alertConfirm('Deseja realmente remover a logo?');
+    if (!confirmed) return;
+
+    this.isUploadingLogo = true;
+    this.companyService.removeLogo().subscribe({
+      next: (logoUrl) => {
+        this.logoUrl = logoUrl;
+        this.isUploadingLogo = false;
+        this.notification.success('Logo removida com sucesso');
+        this.cdr.detectChanges();
+      },
+      error: (error) => {
+        this.notification.error(error?.error?.message ?? 'Erro ao remover a logo');
+        this.isUploadingLogo = false;
         this.cdr.detectChanges();
       },
     });

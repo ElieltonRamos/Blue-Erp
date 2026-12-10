@@ -20,7 +20,8 @@ export class OnlineMenuService {
 
     const company = await this.store.findPublicCompany();
     const categories = await this.catalog.buildCategories(company, now);
+    const baseUrl = this.catalog.getBaseUrl();
 
-    return new PublicMenuDto(this.store.buildStore(company, now), categories);
+    return new PublicMenuDto(this.store.buildStore(company, baseUrl, now), categories);
   }
 }

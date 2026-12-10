@@ -12,7 +12,7 @@ import {
   BadRequestException,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiConsumes, ApiBody } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { CompanyService } from './company.service.js';
 import { OnlineMenuSettingsService } from './online-menu-settings.service.js';
@@ -168,5 +168,35 @@ export class CompanyController {
   @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Empresa não cadastrada' })
   replaceOpeningHours(@Body() dto: ReplaceOpeningHoursDto, @CurrentUser() user: AuthenticatedUser) {
     return this.onlineMenuSettingsService.replaceOpeningHours(dto, this.actorOf(user));
+  }
+
+  @Post('online-menu/logo')
+  @ApiOperation({
+    summary: 'Enviar a logo do cardápio online',
+    description: 'JPEG, PNG ou WebP, até 2 MB. Substitui a logo atual.',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', required: ['logo'], properties: { logo: { type: 'string', format: 'binary' } } } })
+  @ApiResponse({ status: HttpStatus.OK, description: 'Logo atualizada', type: OnlineMenuSettingsResponseDto })
+  @ApiResponse({ status: HttpStatus.BAD_REQUEST, description: 'Arquivo ausente, formato inválido ou acima de 2 MB' })
+  @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Empresa não cadastrada' })
+  @UseInterceptors(FileInterceptor('logo'))
+  uploadOnlineMenuLogo(@UploadedFile() file: Express.Multer.File, @CurrentUser() user: AuthenticatedUser) {
+    if (!file) {
+      throw new BadRequestException('Arquivo não fornecido');
+    }
+
+    return this.onlineMenuSettingsService.replaceLogo(
+      { buffer: file.buffer, mimetype: file.mimetype, size: file.size },
+      this.actorOf(user),
+    );
+  }
+
+  @Delete('online-menu/logo')
+  @ApiOperation({ summary: 'Remover a logo do cardápio online' })
+  @ApiResponse({ status: HttpStatus.OK, description: 'Logo removida', type: OnlineMenuSettingsResponseDto })
+  @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Empresa não cadastrada' })
+  removeOnlineMenuLogo(@CurrentUser() user: AuthenticatedUser) {
+    return this.onlineMenuSettingsService.removeLogo(this.actorOf(user));
   }
 }

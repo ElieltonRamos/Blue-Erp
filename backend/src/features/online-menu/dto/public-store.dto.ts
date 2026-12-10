@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { OnlinePaymentType } from '../../company/dto/online-payment-method.dto';
 import { PublicCompany } from '../online-menu.constants';
-import { buildStoreAddress } from '../online-menu.helpers';
+import { buildStoreAddress, toPublicImageUrl } from '../online-menu.helpers';
 
 type OpeningHourSource = PublicCompany['openingHours'][number];
 
@@ -49,9 +49,6 @@ export class PublicStoreDto {
   @ApiProperty({ type: String, nullable: true, example: 'minhaloja' })
   instagram: string | null;
 
-  @ApiProperty({ type: String, nullable: true, description: 'URL do logo', example: 'https://exemplo.com/logo.png' })
-  logoUrl: string | null;
-
   @ApiProperty({ type: Number, nullable: true, example: -17.0754 })
   latitude: number | null;
 
@@ -88,9 +85,17 @@ export class PublicStoreDto {
   @ApiProperty({ type: [PublicPaymentMethodDto], description: 'Formas de pagamento aceitas' })
   paymentMethods: PublicPaymentMethodDto[];
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'URL absoluta do logo',
+    example: 'https://cliente.pedeblue.com.br/uploads/logo/3f2b8c1e.png',
+  })
+  logoUrl: string | null;
+
   // isOpen vem pronto do OnlineStoreService, que é quem decide "aberto agora"
   // (o mesmo cálculo é usado para recusar pedido com a loja fechada)
-  constructor(company: PublicCompany, isOpen: boolean) {
+  constructor(company: PublicCompany, isOpen: boolean, baseUrl: string) {
     this.name = company.tradeName;
     this.address = buildStoreAddress(company);
     this.phone = company.phone;
@@ -107,6 +112,7 @@ export class PublicStoreDto {
     this.takeoutTime = company.takeoutTime;
     this.deliveryFee = company.deliveryFee.toNumber();
     this.minOrderValue = company.minOrderValue.toNumber();
+    this.logoUrl = toPublicImageUrl(company.logoUrl, baseUrl);
 
     // Copia só type e label, para nada além disso do JSON chegar à resposta
     const methods = (company.onlinePaymentMethods as { type: OnlinePaymentType; label: string }[] | null) ?? [];

@@ -5,6 +5,7 @@ import { OpeningHourDto, ReplaceOpeningHoursDto } from './dto/opening-hour.dto.j
 import { UpdateOnlineMenuSettingsDto } from './dto/update-online-menu-settings.dto.js';
 import { PrismaService } from '../../common/database/prisma.service.js';
 import { COMPANY_ID } from './company.service.js';
+import { UploadedImage, UploadsService } from '../../common/uploads/uploads.service.js';
 
 const MINUTES_IN_DAY = 1440;
 const MINUTES_IN_WEEK = 7 * MINUTES_IN_DAY;
@@ -38,7 +39,10 @@ export class OnlineMenuSettingsService {
     openingHours: { orderBy: [{ weekday: 'asc' }, { opensAt: 'asc' }] },
   } satisfies Prisma.CompanyInclude;
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private readonly uploads: UploadsService,
+  ) {}
 
   // Loga como error só o que não foi decisão do próprio service (falha de banco,
   // bug, etc). HttpException já foi logada como warn onde foi lançada.
@@ -219,5 +223,27 @@ export class OnlineMenuSettingsService {
     } catch (error) {
       this.rethrow(error, `Falha ao substituir horários de funcionamento (actor=${actor})`);
     }
+  }
+
+  // Ordem do guia 2.7: grava o arquivo novo, atualiza o banco e só então apaga o antigo
+  async replaceLogo(file: UploadedImage, actor: string): Promise<OnlineMenuSettingsResponseDto> {
+    const previous = (await this.getSettings(actor)).logoUrl ?? null;
+    const logoUrl = await this.uploads.saveImage(file, 'logo', actor);
+
+    try {
+      const result = await this.updateSettings({ logoUrl }, actor);
+      await this.uploads.remove(previous, actor);
+      return result;
+    } catch (error) {
+      await this.uploads.remove(logoUrl, actor);
+      throw error;
+    }
+  }
+
+  async removeLogo(actor: string): Promise<OnlineMenuSettingsResponseDto> {
+    const previous = (await this.getSettings(actor)).logoUrl ?? null;
+    const result = await this.updateSettings({ logoUrl: null }, actor);
+    await this.uploads.remove(previous, actor);
+    return result;
   }
 }

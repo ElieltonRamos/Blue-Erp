@@ -22,7 +22,7 @@ export class OnlineCatalogService {
   ) {}
 
   // PUBLIC_BASE_URL é validada na subida do backend (main.ts); aqui só é lida
-  private getBaseUrl(): string {
+  getBaseUrl(): string {
     const baseUrl = process.env.PUBLIC_BASE_URL;
 
     if (!baseUrl) {

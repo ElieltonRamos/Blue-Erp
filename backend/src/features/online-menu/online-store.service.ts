@@ -41,7 +41,7 @@ export class OnlineStoreService {
     return this.getStatus(company, now) === 'open';
   }
 
-  buildStore(company: PublicCompany, now: Date = new Date()): PublicStoreDto {
-    return new PublicStoreDto(company, this.isOpen(company, now));
+  buildStore(company: PublicCompany, baseUrl: string, now: Date = new Date()): PublicStoreDto {
+    return new PublicStoreDto(company, this.isOpen(company, now), baseUrl);
   }
 }
