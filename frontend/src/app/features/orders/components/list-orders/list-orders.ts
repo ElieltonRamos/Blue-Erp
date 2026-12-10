@@ -1,6 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { EditOrderModal } from '../edit-order-modal/edit-order-modal';
@@ -16,12 +15,11 @@ import { ModalOrderNote } from '../modal-order-note/modal-order-note';
   imports: [FormsModule, CommonModule, EditOrderModal, ModalOrderNote],
   templateUrl: './list-orders.html',
 })
-export class ListOrders implements OnInit {
+export class ListOrders {
   private notification = inject(NotificationService);
   private cdr = inject(ChangeDetectorRef);
   private orderService = inject(OrderService);
   private router = inject(Router);
-  private destroyRef = inject(DestroyRef);
   private polling = inject(OnlineOrdersPollingService);
 
   searchName: string = '';
@@ -42,6 +40,7 @@ export class ListOrders implements OnInit {
 
   orders: Order[] = [];
   isLoading: boolean = false;
+  private isRefreshing: boolean = false;
 
   isModalOpen: boolean = false;
   selectedOrder: Order | null = null;
@@ -52,10 +51,9 @@ export class ListOrders implements OnInit {
   isCancelling: boolean = false;
   advancingOrderId: number | null = null;
 
-  ngOnInit(): void {
+  constructor() {
     this.setDefaultDates();
     this.loadOrders();
-    this.polling.newOrder$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.loadOrders(true));
   }
 
   private setDefaultDates(): void {
@@ -71,7 +69,10 @@ export class ListOrders implements OnInit {
   }
 
   loadOrders(silent: boolean = false): void {
+    if (silent && this.isRefreshing) return;
+
     if (!silent) this.isLoading = true;
+    this.isRefreshing = true;
 
     this.orderService
       .getOrders({
@@ -92,13 +93,21 @@ export class ListOrders implements OnInit {
           this.orders = response.data;
           this.totalOrders = response.total;
           this.totalPages = response.totalPages;
+
+          if (this.detailOrder) {
+            const detailId = this.detailOrder.id;
+            this.detailOrder = response.data.find((order) => order.id === detailId) ?? this.detailOrder;
+          }
+
           this.isLoading = false;
+          this.isRefreshing = false;
           this.cdr.detectChanges();
         },
         error: (error) => {
           console.error('Erro ao carregar pedidos:', error);
-          this.notification.error('Erro ao carregar pedidos');
+          if (!silent) this.notification.error('Erro ao carregar pedidos');
           this.isLoading = false;
+          this.isRefreshing = false;
           this.cdr.detectChanges();
         },
       });

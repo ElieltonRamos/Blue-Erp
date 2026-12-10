@@ -59,7 +59,7 @@ export class NotificationService {
     this.toastr.clear();
   }
 
-  custom(type: 'success' | 'error' | 'info' | 'warning', message: string, title?: string, options?: IndividualConfig) {
+  custom(type: 'success' | 'error' | 'info' | 'warning', message: string, title?: string, options?: Partial<IndividualConfig>) {
     (this.toastr as any)[type](message, title, {
       positionClass: 'toast-bottom-right',
       ...options,
