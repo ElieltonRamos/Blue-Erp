@@ -4,13 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { CategoryService } from '../../services/category.service';
 import { NotificationService } from '../../../../shared/toastr/notification.service';
 import { PaginatorComponent } from '../../../../shared/paginator/paginator.component';
-import { FormField, ModalEditEntity } from '../../../../shared/modal-edit-entity/modal-edit-entity';
 import { alertConfirm } from '../../../../shared/alerts/custom-alerts';
 import Category from '../../types/category';
 
 @Component({
   selector: 'app-category',
-  imports: [ReactiveFormsModule, FormsModule, PaginatorComponent, ModalEditEntity],
+  imports: [ReactiveFormsModule, FormsModule, PaginatorComponent],
   templateUrl: './category.html',
 })
 export class CategoryComponent {
@@ -27,17 +26,16 @@ export class CategoryComponent {
   filterSearch = '';
   filterStatus = 'all';
 
-  // Modal
-  showModalEdit = false;
-  editCategory: Category = { name: '', active: true };
-  categoryFields: FormField[] = [
-    { name: 'name', label: 'Nome', type: 'text' },
-    { name: 'active', label: 'Status', type: 'select', options: ['Ativo', 'Inativo'] },
-  ];
+  // Formulário (criação e edição)
+  editingId: number | null = null;
 
-  // Form
+  private readonly formDefaults = { name: '', active: true, onlineVisible: false, onlineSortOrder: 0 };
+
   form = new FormGroup({
-    name: new FormControl('', [Validators.required, Validators.minLength(2)]),
+    name: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.minLength(2)] }),
+    active: new FormControl(true, { nonNullable: true }),
+    onlineVisible: new FormControl(false, { nonNullable: true }),
+    onlineSortOrder: new FormControl(0, { nonNullable: true, validators: [Validators.required, Validators.min(0)] }),
   });
 
   ngOnInit() {
@@ -70,38 +68,56 @@ export class CategoryComponent {
     this.getCategories(this.page, this.limit);
   }
 
+  startEdit(category: Category) {
+    this.editingId = category.id ?? null;
+    this.form.reset({
+      name: category.name,
+      active: category.active,
+      onlineVisible: category.onlineVisible,
+      onlineSortOrder: category.onlineSortOrder,
+    });
+
+    document.getElementById('category-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  cancelEdit() {
+    this.editingId = null;
+    this.form.reset(this.formDefaults);
+  }
+
   onSubmit() {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
-    this.categoryService.createCategory({ name: this.form.value.name!, active: true }).subscribe({
+
+    const value = this.form.getRawValue();
+    const payload: Category = {
+      name: value.name.trim(),
+      active: value.active,
+      onlineVisible: value.onlineVisible,
+      onlineSortOrder: value.onlineSortOrder,
+    };
+
+    if (this.editingId !== null) {
+      this.categoryService.updateCategory(this.editingId, payload).subscribe({
+        next: () => {
+          this.notification.success('Categoria editada com sucesso');
+          this.cancelEdit();
+          this.getCategories(this.page, this.limit);
+        },
+        error: (e) => this.notification.error(`Erro ao editar categoria: ${e.error?.message || e.message}`),
+      });
+      return;
+    }
+
+    this.categoryService.createCategory(payload).subscribe({
       next: (res) => {
         this.notification.success(`Categoria "${res.name}" criada com sucesso!`);
-        this.form.reset();
+        this.form.reset(this.formDefaults);
         this.getCategories(this.page, this.limit);
       },
       error: (e) => this.notification.error(`Erro ao criar categoria: ${e.error?.message || e.message}`),
-    });
-  }
-
-  openModalEdit(category: Category) {
-    this.editCategory = category;
-    this.showModalEdit = true;
-  }
-
-  closeModalEdit() {
-    this.showModalEdit = false;
-    this.getCategories(this.page, this.limit);
-  }
-
-  onSaveModal(category: Category) {
-    this.categoryService.updateCategory(category.id!, category).subscribe({
-      next: () => {
-        this.notification.success('Categoria editada com sucesso');
-        this.closeModalEdit();
-      },
-      error: (e) => this.notification.error(`Erro ao editar categoria: ${e.error?.message || e.message}`),
     });
   }
 
@@ -111,6 +127,7 @@ export class CategoryComponent {
         this.categoryService.deleteCategory(category.id!).subscribe({
           next: () => {
             this.notification.success('Categoria excluída com sucesso');
+            if (this.editingId === category.id) this.cancelEdit();
             this.getCategories(this.page, this.limit);
           },
           error: (e) => this.notification.error(`Erro ao deletar categoria: ${e.error?.message || e.message}`),
