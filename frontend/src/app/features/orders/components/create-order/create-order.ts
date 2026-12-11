@@ -32,7 +32,7 @@ export class CreateOrder implements OnInit {
   orderItems: OrderItem[] = [];
   productionLocations: { id: number; code: string; name: string }[] = [];
   availableTables: Table[] = [];
-  includeServiceCharge: boolean = true;
+  includeServiceCharge: boolean = false;
 
   formCreateOrder = new FormGroup({
     type: new FormControl<'DINE_IN' | 'DELIVERY'>('DINE_IN', [Validators.required]),
@@ -372,6 +372,7 @@ export class CreateOrder implements OnInit {
         });
 
         this.orderItems = [];
+        this.includeServiceCharge = false;
         this.searchCode = '';
         this.searchName = '';
         this.searchResults = [];

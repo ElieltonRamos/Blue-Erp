@@ -84,6 +84,7 @@ enum BusinessType {
   OFICINA
   VAREJO
   PDV
+  DELIVERY
 }
 
 enum PartnerType {

@@ -4,7 +4,7 @@ import { Writable } from 'stream';
 import * as mariadb from 'mariadb';
 import * as bcrypt from 'bcryptjs';
 
-export type BusinessType = 'PDV' | 'OFICINA' | 'RESTAURANTE' | 'VAREJO';
+export type BusinessType = 'PDV' | 'OFICINA' | 'RESTAURANTE' | 'VAREJO' | 'DELIVERY';
 
 const MENUS_BASE = ['/clientes', '/produtos', '/usuarios', '/historico-vendas', '/relatorios', '/financeiro', '/empresa', '/pdv'];
 
@@ -20,14 +20,17 @@ export const MENUS_RESTAURANTE = [...MENUS_BASE, ...MENUS_FISCAL, ...MENUS_SEGME
 
 export const MENUS_VAREJO = [...MENUS_BASE, ...MENUS_FISCAL, ...MENUS_SEGMENTO_OFICINA, ...MENUS_SEGMENTO_RESTAURANTE];
 
+export const MENUS_DELIVERY = [...MENUS_PDV, '/comandas'];
+
 export const MENUS_BY_BUSINESS_TYPE: Record<BusinessType, string[]> = {
   PDV: MENUS_PDV,
   OFICINA: MENUS_OFICINA,
   RESTAURANTE: MENUS_RESTAURANTE,
   VAREJO: MENUS_VAREJO,
+  DELIVERY: MENUS_DELIVERY,
 };
 
-const BUSINESS_TYPE_OPTIONS: BusinessType[] = ['PDV', 'RESTAURANTE', 'OFICINA', 'VAREJO'];
+const BUSINESS_TYPE_OPTIONS: BusinessType[] = ['PDV', 'RESTAURANTE', 'OFICINA', 'VAREJO', 'DELIVERY'];
 
 function ask(question: string): Promise<string> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
