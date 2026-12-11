@@ -46,7 +46,11 @@ import { OnlineMenuModule } from './features/online-menu/online-menu.module';
 @Module({
   imports: [
     ServeStaticModule.forRoot(
-      { rootPath: join(process.cwd(), 'public', 'frontend', 'browser'), exclude: ['/api/{*any}', '/uploads/{*any}'] },
+      {
+        rootPath: join(process.cwd(), 'public', 'frontend', 'browser'),
+        exclude: ['/api/{*any}', '/uploads/{*any}', '/cardapio', '/cardapio/{*any}'],
+      },
+      { rootPath: join(process.cwd(), 'public', 'cardapio-web', 'browser'), serveRoot: '/cardapio', exclude: ['/api/{*any}'] },
       {
         rootPath: join(process.cwd(), 'uploads'),
         serveRoot: '/uploads',
