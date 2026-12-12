@@ -2,7 +2,7 @@
 
 Front público do cardápio digital do Blue ERP. Projeto Angular separado do `frontend/` (Tauri), para o consumidor final: mobile-first, sem autenticação, consumindo apenas rotas `/api/public/*` do backend.
 
-> **Estado atual:** o front está integrado ao backend (módulo `online-menu`). Os mocks foram removidos de `DashboardService` e `OrderService`. O fluxo completo é: cardápio → carrinho → checkout → acompanhamento do pedido. A gestão do pedido pela loja (aceite, andamento, cancelamento) acontece no `frontend/` (Tauri).
+> **Estado atual:** homolog funcionando, servido pelo backend em `/cardapio`. O front está integrado ao backend (módulo `online-menu`). Os mocks foram removidos de `DashboardService` e `OrderService`. O fluxo completo é: cardápio → carrinho → checkout → acompanhamento do pedido. A gestão do pedido pela loja (aceite, andamento, cancelamento) acontece no `frontend/` (Tauri).
 
 ## 1. Contexto
 
@@ -25,9 +25,14 @@ Front público do cardápio digital do Blue ERP. Projeto Angular separado do `fr
 ng serve                    # desenvolvimento
 ng serve --host 0.0.0.0     # testar no celular (mesma rede)
 ng build                    # build
+ng build --base-href /cardapio/   # build de produção (servido pelo backend em /cardapio)
 ```
 
-A URL da API fica em `src/core/services/environment.ts/` (dev: `http://localhost:3000/api`).
+A URL da API fica em `src/core/services/environment.ts`:
+- **Desenvolvimento (ng serve):** `http://localhost:3000/api` (precisa de proxy para `/api` funcionar; o relativo `/api` não resolve sem proxy).
+- **Produção (servido pelo backend em /cardapio):** `/api` (relativo funciona porque o cardápio e a API estão no mesmo hostname).
+
+**Publicação:** a saída do `ng build --base-href /cardapio/` deve ser copiada para `public/cardapio-web/browser` do backend. O backend serve o cardapio-web em `/cardapio` via `ServeStaticModule`, a API pública em `/api/public/` e as imagens em `/uploads/`.
 
 ## 3. Stack e convenções
 
@@ -43,7 +48,7 @@ A URL da API fica em `src/core/services/environment.ts/` (dev: `http://localhost
 
 ## 4. Estrutura de pastas
 
-Organização atual do projeto (alguns caminhos de import dos arquivos gerados podem precisar de ajuste):
+Organização atual do projeto (caminhos de import ajustados para a estrutura real):
 
 ```
 src/app/
@@ -52,31 +57,34 @@ src/app/
 │   ├── environment.ts                      # apiUrl
 │   └── branding.service.ts                 # título e favicon da loja
 ├── shared/
-│   └── components/
-│       ├── about-modal/                    # modal "Crie seu cardápio" (<dialog>)
-│       ├── product-detail/                 # modal de detalhe/opções do produto
-│       └── not-found/
+│   ├── components/
+│   │   ├── about-modal/                    # modal "Crie seu cardápio" (<dialog>)
+│   │   ├── product-detail/                 # modal de detalhe/opções do produto
+│   │   └── not-found/
+│   └── utils/
+│       ├── starting-price.ts               # startingPrice(product): preço "A partir de"
+│       ├── store-hours.ts                  # textos de horário e de tempo de entrega
+│       └── http-error.ts                   # loadErrorMessage(): mensagem genérica por status
 └── features/
     ├── dashboard/
     │   ├── pages/dashboard.ts + .html      # cardápio (tela inicial)
     │   ├── services/dashboard.service.ts   # getMenu() (HTTP)
-    │   ├── utils/starting-price.ts         # startingPrice(product): preço "A partir de"
     │   └── types/dashboard.ts              # Product, OptionGroup, Option, Category, Menu
     ├── store-info/
     │   ├── pages/store-info.ts + .html     # página de informações da loja
-    │   ├── utils/store-hours.ts            # textos de horário e de tempo de entrega
     │   └── types/store.ts                  # StoreInfo, StoreHours
     ├── cart/
     │   ├── pages/cart.ts + .html           # página do carrinho
     │   ├── components/cart-bar.ts          # barra fixa com total
     │   └── services/cart.service.ts        # estado do carrinho (CartItem, CartSelection)
-    └── checkout/
-        ├── pages/checkout.ts + .html       # finalizar pedido
+    ├── checkout/
+    │   ├── pages/checkout.ts + .html       # finalizar pedido
+    │   ├── services/checkout.service.ts    # validações e montagem do pedido
+    │   └── types/checkout.ts               # PaymentType, PaymentMethod
+    └── order/
         ├── pages/order.ts + .html          # acompanhamento do pedido
         ├── services/order.service.ts       # create/get (HTTP) e token do último pedido
-        └── types/
-            ├── checkout.ts                 # PaymentType, PaymentMethod
-            └── order.ts                    # tipos do pedido
+        └── types/order.ts                  # tipos do pedido (Order, OrderRequest, etc.)
 ```
 
 ## 5. Rotas
@@ -125,7 +133,7 @@ Os tipos ficam no código (`features/*/types/`) e espelham os DTOs públicos do 
 
 - `Menu` = `store` + `categories` (só categorias e produtos visíveis, na ordem de exibição).
 - `StoreInfo`: `isOpen` (aceita pedidos agora), `ordersPaused`, `hours` (um item por intervalo, com `weekday` 0 = domingo ... 6 = sábado), `deliveryTimeMin`/`deliveryTimeMax`/`takeoutTime` em minutos, `deliveryFee`, `minOrderValue`, `paymentMethods`, `latitude`/`longitude`/`whatsapp`/`instagram`/`logoUrl` anuláveis. `whatsapp` vem só com dígitos.
-- Imagens (`imageUrl`) vêm como URL absoluta.
+- Imagens (`imageUrl`) vêm como URL absoluta (montadas com `PUBLIC_BASE_URL`).
 
 ### Pedido (`POST /public/orders`)
 
@@ -145,9 +153,13 @@ Os tipos ficam no código (`features/*/types/`) e espelham os DTOs públicos do 
 
 | Status | Quando                                                                                        | Tratamento no front                                         |
 | ------ | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| 0      | Falha de conexão (rede, CORS, servidor parado)                                                | Mensagem genérica: "Não foi possível conectar à loja..."    |
 | 400    | Dados inválidos, produto/opção inválidos, limites do grupo, pedido mínimo, pagamento ou troco | Exibe a `message` do backend                                |
 | 404    | Cardápio indisponível (POST/menu) ou pedido não encontrado (GET)                              | Exibe a `message`; no GET, esquece o token guardado         |
 | 409    | Corpo com `code`: `STORE_CLOSED`, `ORDERS_PAUSED`, `ITEMS_UNAVAILABLE` ou `TOTAL_CHANGED`     | Exibe a `message`, recarrega a loja e sincroniza o carrinho |
+| >=500  | Erro interno do servidor                                                                      | Mensagem genérica: "A loja está com instabilidade..."       |
+
+`loadErrorMessage()` em `shared/utils/http-error.ts` centraliza as mensagens por status; o checkout usa `errorMessage` com a mesma lógica.
 
 ## 8. Configuração do produto
 
@@ -163,7 +175,7 @@ Um produto tem **dados básicos** e **grupos de opções**.
 | `featured`     | Aparece no carrossel "Promoção". O backend já considera disponibilidade e promoção vigente.                   |
 | `optionGroups` | Lista de grupos de opções. `[]` = produto simples.                                                            |
 
-O "A partir de" **não vem do backend**: é calculado no front por `startingPrice(product)` (`features/dashboard/utils/starting-price.ts`).
+O "A partir de" **não vem do backend**: é calculado no front por `startingPrice(product)` (`shared/utils/starting-price.ts`).
 
 ### Grupo de opções (`OptionGroup`)
 
@@ -210,13 +222,13 @@ Componente único (os componentes filhos iniciais foram fundidos nele).
 
 - Aviso fixo no topo quando a loja não aceita pedidos: "Pedidos pausados" (`ordersPaused`) ou "Loja fechada" com o horário de hoje.
 - Atalho "Acompanhar pedido" quando há pedido recente neste navegador (o token fica no `localStorage`).
-- Header da loja: nome, botão "Informações", endereço, horário de hoje com status (Aberto, Fechado ou Pedidos pausados), entrega e retirada (tempos em minutos; a linha some quando o tempo não está cadastrado).
+- Header da loja: **logo ao lado do nome** (some se a imagem falhar, via `logoFailed` signal), botão "Informações", endereço, horário de hoje com status (Aberto, Fechado ou Pedidos pausados), entrega e retirada (tempos em minutos; a linha some quando o tempo não está cadastrado).
 - Barra sticky de categorias (pills). Clicar rola até a seção; ao rolar a página, a categoria ativa acompanha (scroll-spy com `IntersectionObserver`, pausado durante o scroll suave do clique) e a pill ativa fica centralizada na barra.
 - Busca (ignora acentos e maiúsculas, em nome e descrição).
 - Carrossel "Promoção" (`featured && available`), oculto durante a busca.
 - Seções por categoria (categoria vazia não aparece) e `ng-template #productCard`, reutilizado na lista e no carrossel (`compact`). O card mostra "A partir de" (`startingPrice()`) ou o preço, com `oldPrice` riscado quando há promoção.
 - Rodapé "Desenvolvido por Grupo Sae" com botão "Crie seu cardápio" (abre `AboutModal`).
-- Estados: carregando, erro com "Tentar novamente", sem resultados.
+- Estados: carregando, erro com "Tentar novamente" (mensagem por tipo de falha via `loadErrorMessage`), sem resultados.
 - Clique no produto: `productDetail().open(product)` via `viewChild` (a variável de template não alcança o `ng-template` fora do bloco `@else if`).
 
 ### Product detail (modal)
@@ -259,6 +271,9 @@ Número do pedido (`number`), status atual, motivo do cancelamento (`cancelReaso
 ### Branding
 
 `BrandingService.apply(store)` define o título da aba (`store.name`) e o favicon (`store.logoUrl`). É chamado no `DashboardService.getMenu()` (via `tap`), então vale para qualquer página que carregue a loja.
+- **Título padrão**: "Cardápio online" (do `index.html`) quando a loja não informa o seu.
+- **Favicon padrão**: o do `index.html` quando a loja não informa o seu.
+- Método `reset()` volta ao padrão do `index.html`.
 
 ## 10. Integração com o backend
 
@@ -266,18 +281,24 @@ Antes de testar ponta a ponta:
 
 - Aplicar a migration `online_orders_schema` no backend.
 - Cadastrar na empresa: cardápio online ativo, horários, formas de pagamento, taxa de entrega e pedido mínimo.
-- Definir `PUBLIC_BASE_URL` no `.env` do backend (a aplicação não sobe sem ela).
+- **Quando o produto aparece no cardápio:** categoria e produto com `onlineVisible` ligado, e o produto dentro de uma categoria visível. A tela de categorias do ERP agora edita `onlineVisible` e `onlineSortOrder`.
+- **Logo da loja:** upload no ERP (`POST /company/online-menu/logo` e `DELETE /company/online-menu/logo`). JPEG, PNG ou WebP até 2 MB. Devolvida como URL absoluta no `store.logoUrl` (montada com `PUBLIC_BASE_URL`).
+- Definir `PUBLIC_BASE_URL` no `.env` do backend (a aplicação não sobe sem ela). **Deve ser o endereço público do backend**, porque monta as URLs das imagens e da logo.
 - Liberar no CORS do backend o domínio do cardapio-web.
 - Conferir `apiUrl` em `environment.ts`.
+
+**Publicação:**
+- **Homolog:** tudo exposto no mesmo hostname (ex.: `https://blueerp.gruposae.com.br/cardapio`, `/api/public/`, `/uploads/`).
+- **Produção:** regras do tunnel por caminho (`/cardapio`, `/api/public/`, `/uploads/`).
 
 Teste ponta a ponta: pedido no cardapio-web → aceite no Tauri → avanço de status → cancelamento com motivo → tela de acompanhamento refletindo cada passo (com recarga da página).
 
 ## 11. Checklist de ligações
 
 - [ ] `app.config.ts`: `provideRouter(routes)`, `provideHttpClient()`, `registerLocaleData(localePt)`.
-- [ ] `environment.ts` com `apiUrl`.
+- [ ] `environment.ts` com `apiUrl` (relativo `/api` em produção, absoluto `http://localhost:3000/api` em dev).
 - [ ] `styles.css`: `@theme`, `:root { color-scheme: light; }`, `body { @apply bg-page text-text-primary font-sans; }`, `button { @apply cursor-pointer; }` e `.no-scrollbar`.
-- [ ] `index.html`: `lang="pt-BR"`, `<meta name="color-scheme" content="light">`, `viewport-fit=cover` (opcional) e a fonte Inter (Google Fonts ou `@fontsource-variable/inter`).
+- [ ] `index.html`: `lang="pt-BR"`, `<meta name="color-scheme" content="light">`, `viewport-fit=cover` (opcional), a fonte Inter (Google Fonts ou `@fontsource-variable/inter`), **`<title>Cardápio online</title>` e tags `og:*` genéricas**.
 - [ ] `dashboard.ts`: `imports` com `AboutModal`, `ProductDetail`, `RouterLink`, `CurrencyPipe`, `NgTemplateOutlet` (e `CartBar`); `viewChild(ProductDetail)`; `OrderService.lastOrderId`; `startingPrice` exposto ao template; textos de horário e tempos; efeitos do scroll-spy.
 - [ ] `dashboard.html`: `<app-product-detail [store]="menu.store" />`, `<app-about-modal #about ctaUrl="..." />`, `<app-cart-bar />`, `pb-24` no footer, aviso de loja fechada/pausada, atalho "Acompanhar pedido", `relative` na `<nav>` e `id="nav-category-{id}"` em cada pill.
 - [ ] Card de produto usando `startingPrice(product)` e `product.oldPrice`.
@@ -303,9 +324,12 @@ Teste ponta a ponta: pedido no cardapio-web → aceite no Tauri → avanço de s
 | Total do pedido      | O backend recalcula; o front envia `expectedTotal` e trata o 409                                                |
 | Itens indisponíveis  | No 409, o carrinho é sincronizado e os itens indisponíveis saem automaticamente, com aviso (sem tela de ajuste) |
 | Pós-pedido           | Página de acompanhamento + botão de WhatsApp; **sem polling** (status só ao carregar a página)                  |
-| Imagens              | URLs absolutas vêm do backend                                                                                   |
+| Imagens              | URLs absolutas vêm do backend (montadas com `PUBLIC_BASE_URL`)                                                  |
 | Rodapé               | Grupo Sae (não Multipedidos)                                                                                    |
 | Testes               | Nenhum por enquanto                                                                                             |
+| Publicação           | Servido pelo backend em `/cardapio`                                                                             |
+| Erros ao cliente     | Sempre mensagem genérica (`loadErrorMessage` / `errorMessage`)                                                  |
+| Branding             | Padrão do `index.html` quando a loja não informa                                                                |
 
 ## 13. Pendências
 
@@ -315,17 +339,17 @@ Teste ponta a ponta: pedido no cardapio-web → aceite no Tauri → avanço de s
 - Tags de compartilhamento no `index.html` (a pré-visualização do WhatsApp lê só o HTML estático; como é uma loja por deploy, basta escrever as tags direto, sem SSR). Precisa de `og:image` com URL absoluta em HTTPS:
 
   ```html
-  <title>NOME DA LOJA</title>
+  <title>Cardápio online</title>
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="NOME DA LOJA" />
+  <meta property="og:title" content="Cardápio online" />
   <meta property="og:description" content="Peça agora! É fácil e rápido" />
   <meta property="og:image" content="https://SEU-DOMINIO/logo-1200x630.png" />
   <meta property="og:url" content="https://SEU-DOMINIO/" />
   ```
 
-- Hospedagem (servido pelo backend ou separado), nome comercial e domínio.
-- CORS do backend liberando o domínio do cardapio-web.
-- Apagar `dashboard.mock.ts` (não é mais usado).
+- Favicon neutro (do Grupo Sae).
+- Regras do tunnel de produção (caminhos `/cardapio`, `/api/public/`, `/uploads/`).
+- Redirecionamento de `/` para `/cardapio/` no backend.
 
 **Backend, antes de produção**
 
@@ -358,9 +382,12 @@ Teste ponta a ponta: pedido no cardapio-web → aceite no Tauri → avanço de s
 - No scroll-spy, a barra sticky tem ~72px; o `rootMargin` do observer (`-80px 0px -60% 0px`) e o `scroll-mt-20` das seções dependem disso.
 - `expectedTotal` aceita no máximo 2 casas decimais; o checkout arredonda com `Number(total.toFixed(2))`.
 - O backend responde `payment.type` e `status` do pedido em minúsculas; os tipos do front (`PaymentType`, `OrderStatus`) seguem isso.
+- **Build sem `--base-href /cardapio/`: página em branco, com erro de MIME (text/html no lugar do JavaScript).**
+- **`PUBLIC_BASE_URL` com localhost: a logo e as imagens não carregam no celular.**
+- **Logo em http:// com o cardápio em HTTPS: o navegador bloqueia (conteúdo misto).**
 
 ## 15. Como trabalhar neste projeto
 
-Preferências do desenvolvedor: respostas objetivas, sem inferências, perguntar em caso de dúvida e evitar gerar documentação além do que for pedido. Entregas de página em arquivos separados (`.ts` e `.html`); ele ajusta os caminhos. Nao execute comandos, nao execute build, lint, tests.
+Preferências do desenvolvedor: respostas objetivas, sem inferências, perguntar em caso de dúvida e evitar gerar documentação além do que for pedido. Entregas de página em arquivos separados (`.ts` e `.html`); ele ajusta os caminhos. Não execute comandos, não execute build, lint, tests.
 
 Para retomar em outra conversa, enviar este README, o `schema.txt` e o arquivo que será alterado.
