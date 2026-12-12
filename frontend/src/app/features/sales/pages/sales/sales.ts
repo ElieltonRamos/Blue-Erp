@@ -119,7 +119,15 @@ export class Sales implements OnInit, AfterViewInit {
   }
 
   private toCartItem(item: Product | Service, type: CartItemType, quantity = 1): CartItem {
-    return { id: item.id, code: item.code, name: item.name, price: item.price, quantity, type };
+    return {
+      id: item.id,
+      code: item.code,
+      name: item.name,
+      price: item.price,
+      oldPrice: 'oldPrice' in item ? (item.oldPrice ?? null) : null,
+      quantity,
+      type,
+    };
   }
 
   selectClientFromResults(): void {

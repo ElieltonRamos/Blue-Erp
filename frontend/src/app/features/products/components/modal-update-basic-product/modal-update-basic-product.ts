@@ -8,6 +8,7 @@ import { alertConfirm } from '../../../../shared/alerts/custom-alerts';
 import { ProductionLocationsService } from '../../../users/services/location.service';
 import { CategoryService } from '../../services/category.service';
 import Category from '../../types/category';
+import { basePrice } from '../../../../shared/utils/base-price';
 
 @Component({
   selector: 'app-modal-update-basic-product',
@@ -32,6 +33,7 @@ export class ModalUpdateBasicProduct {
   promoPrice: number | null = null;
   promoStartsAt: string = '';
   promoEndsAt: string = '';
+  price: number | null = null;
 
   unitOptions = ['UN', 'KG', 'LT', 'MT', 'CX', 'ML', 'GR', 'DZ'];
 
@@ -63,6 +65,7 @@ export class ModalUpdateBasicProduct {
     if (this.product.extraCosts == null) {
       this.product.extraCosts = 0;
     }
+    this.price = basePrice(this.product);
     this.promoPrice = this.product.promoPrice;
     this.promoStartsAt = this.toInputValue(this.product.promoStartsAt);
     this.promoEndsAt = this.toInputValue(this.product.promoEndsAt);
@@ -123,7 +126,7 @@ export class ModalUpdateBasicProduct {
     const updateDto: UpdateProductDTO = {
       name: this.product.name,
       code: this.product.code,
-      price: this.product.price,
+      price: this.price ?? 0,
       costPrice: this.product.costPrice,
       extraCosts: this.product.extraCosts || 0,
       categoryId: this.product.categoryId ? Number(this.product.categoryId) : undefined,
@@ -155,8 +158,8 @@ export class ModalUpdateBasicProduct {
   }
 
   validateForm(): boolean {
-    const { name, code, price, ncm, unit, origin } = this.product;
-    return !!(name && code && price != null && ncm && unit && origin !== undefined);
+    const { name, code, ncm, unit, origin } = this.product;
+    return !!(name && code && this.price != null && ncm && unit && origin !== undefined);
   }
 
   onCancel() {
@@ -164,7 +167,7 @@ export class ModalUpdateBasicProduct {
   }
 
   calculateProfitMargin(): number {
-    const price = this.product.price || 0;
+    const price = this.price || 0;
     const cost = this.product.costPrice || 0;
     const extra = this.product.extraCosts || 0;
     const totalCost = cost + extra;
@@ -179,6 +182,7 @@ export class ModalUpdateBasicProduct {
   validatePromo(): string | null {
     if (this.promoPrice === null) return null;
     if (this.promoPrice < 0) return 'O preço promocional não pode ser negativo';
+    if (this.price != null && this.promoPrice >= this.price) return 'O preço promocional deve ser menor que o preço base';
     if (!this.promoStartsAt || !this.promoEndsAt) return 'Informe o início e o fim da promoção';
     if (this.promoEndsAt <= this.promoStartsAt) return 'O fim da promoção deve ser depois do início';
     return null;

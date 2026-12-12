@@ -32,6 +32,8 @@ export class ModalEditProduct implements OnChanges {
   }
 
   onSave(): void {
-    this.save.emit(this.editedItem);
+    const priceChanged = this.editedItem.price !== this.item.price;
+
+    this.save.emit(priceChanged ? { ...this.editedItem, oldPrice: null } : this.editedItem);
   }
 }

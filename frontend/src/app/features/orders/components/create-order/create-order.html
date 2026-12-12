@@ -210,7 +210,16 @@
               />
             </td>
 
-            <td class="py-2 px-2 text-center text-text-secondary text-xs">R$ {{ item.unitPrice.toFixed(2) }}</td>
+            <td class="py-2 px-2 text-center text-text-secondary text-xs">
+              @if (item.oldPrice != null) {
+                <div class="flex flex-col items-center">
+                  <span class="text-text-muted line-through">R$ {{ item.oldPrice.toFixed(2) }}</span>
+                  <span class="text-danger font-semibold">R$ {{ item.unitPrice.toFixed(2) }}</span>
+                </div>
+              } @else {
+                R$ {{ item.unitPrice.toFixed(2) }}
+              }
+            </td>
 
             <td class="py-2 px-2 text-center">
               <input

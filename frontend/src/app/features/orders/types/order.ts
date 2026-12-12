@@ -130,6 +130,7 @@ export interface Product {
   code: string;
   name: string;
   price: number;
+  oldPrice?: number | null;
   costPrice: number;
   unit: string;
   quantity: number;

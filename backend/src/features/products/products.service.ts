@@ -10,6 +10,7 @@ import { UpdateProductDto } from './dto/update-product.dto';
 import { COMPOSITION_INCLUDE, PRODUCT_DETAIL_INCLUDE, ProductDetail, TYPES_WITH_COMPOSITION } from './product.constants';
 import { ProductCompositionService } from './product-composition.service';
 import { ProductStockService } from './product-stock.service';
+import { resolveCurrentPrice } from 'src/common/utils/promotion';
 
 const UPLOADS_FOLDER = 'products';
 
@@ -79,6 +80,12 @@ export class ProductService {
     return value === null ? null : new Date(value);
   }
 
+  // Troca o price pelo preço vigente e acrescenta o oldPrice (só com promoção vigente)
+  private withCurrentPrice(product: ProductDetail, now: Date = new Date()) {
+    const { price, oldPrice } = resolveCurrentPrice(product, now);
+    return { ...product, price, oldPrice };
+  }
+
   private async assertCodeAvailable(code: string, actor: string, ignoreId?: number): Promise<void> {
     const existing = await this.prisma.client.product.findFirst({
       where: { code, ...(ignoreId !== undefined && { id: { not: ignoreId } }) },
@@ -109,17 +116,22 @@ export class ProductService {
     }
   }
 
-  // Preço, início e fim vêm juntos ou nenhum, e o fim é posterior ao início
+  // Preço, início e fim vêm juntos ou nenhum; o preço é menor que o base e o fim é posterior ao início
   private validatePromotion(
-    price: number | null | undefined,
+    basePrice: number,
+    promoPrice: number | null | undefined,
     startsAt: Date | null | undefined,
     endsAt: Date | null | undefined,
     actor: string,
   ): void {
-    if (price == null && !startsAt && !endsAt) return;
+    if (promoPrice == null && !startsAt && !endsAt) return;
 
-    if (price == null || !startsAt || !endsAt) {
+    if (promoPrice == null || !startsAt || !endsAt) {
       this.badRequest('Informe o preço promocional, o início e o fim da promoção juntos', actor);
+    }
+
+    if (promoPrice >= basePrice) {
+      this.badRequest('O preço promocional deve ser menor que o preço base', actor);
     }
 
     if (endsAt.getTime() <= startsAt.getTime()) {
@@ -192,7 +204,7 @@ export class ProductService {
       const promoStartsAt = this.toDate(createDto.promoStartsAt);
       const promoEndsAt = this.toDate(createDto.promoEndsAt);
 
-      this.validatePromotion(createDto.promoPrice, promoStartsAt, promoEndsAt, actor);
+      this.validatePromotion(createDto.price, createDto.promoPrice, promoStartsAt, promoEndsAt, actor);
 
       const product = await this.prisma.client.product.create({
         data: {
@@ -248,7 +260,7 @@ export class ProductService {
 
       this.logger.log(`Produto criado (actor=${actor}, id=${product.id})`);
 
-      return product;
+      return this.withCurrentPrice(product);
     } catch (error) {
       this.rethrow(error, `Falha ao criar produto (actor=${actor})`);
     }
@@ -314,10 +326,12 @@ export class ProductService {
       this.prisma.client.product.count({ where }),
     ]);
 
+    const now = new Date();
+
     const data = await Promise.all(
       products.map(async (product) => {
         product.quantity = await this.stock.syncQuantity(product);
-        return new ProductResponseDto(product);
+        return new ProductResponseDto(product, now);
       }),
     );
 
@@ -330,7 +344,7 @@ export class ProductService {
   async findOne(id: number, actor: string) {
     const product = await this.findProduct(id, actor);
     product.quantity = await this.stock.syncQuantity(product);
-    return product;
+    return this.withCurrentPrice(product);
   }
 
   /**
@@ -345,7 +359,7 @@ export class ProductService {
 
     product.quantity = await this.stock.syncQuantity(product);
 
-    return new ProductResponseDto(product);
+    return this.withCurrentPrice(product);
   }
 
   /**
@@ -376,6 +390,7 @@ export class ProductService {
 
       // A promoção é validada pelo estado final: o que foi enviado, ou o atual
       this.validatePromotion(
+        updateDto.price !== undefined ? updateDto.price : current.price.toNumber(),
         updateDto.promoPrice !== undefined ? updateDto.promoPrice : (current.promoPrice?.toNumber() ?? null),
         this.toDate(updateDto.promoStartsAt) !== undefined ? this.toDate(updateDto.promoStartsAt) : current.promoStartsAt,
         this.toDate(updateDto.promoEndsAt) !== undefined ? this.toDate(updateDto.promoEndsAt) : current.promoEndsAt,
@@ -387,7 +402,7 @@ export class ProductService {
       // Só nomes dos campos, nunca valores
       this.logger.log(`Produto editado (actor=${actor}, id=${id}, campos=${fields.join(',')})`);
 
-      return product;
+      return this.withCurrentPrice(product);
     } catch (error) {
       this.rethrow(error, `Falha ao editar produto (actor=${actor}, id=${id})`);
     }
@@ -415,7 +430,7 @@ export class ProductService {
 
       this.logger.log(`Imagem do produto atualizada (actor=${actor}, id=${id})`);
 
-      return product;
+      return this.withCurrentPrice(product);
     } catch (error) {
       this.rethrow(error, `Falha ao enviar imagem do produto (actor=${actor}, id=${id})`);
     }
@@ -459,7 +474,7 @@ export class ProductService {
 
       if (!current.imageUrl) {
         this.logger.warn(`Produto sem imagem para remover (actor=${actor}, id=${id})`);
-        return current;
+        return this.withCurrentPrice(current);
       }
 
       // Ordem do guia (2.7): atualiza o banco e só então apaga o arquivo
@@ -473,7 +488,7 @@ export class ProductService {
 
       this.logger.log(`Imagem do produto removida (actor=${actor}, id=${id})`);
 
-      return product;
+      return this.withCurrentPrice(product);
     } catch (error) {
       this.rethrow(error, `Falha ao remover imagem do produto (actor=${actor}, id=${id})`);
     }

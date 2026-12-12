@@ -11,6 +11,8 @@ import { ProductionLocationsService } from '../../../users/services/location.ser
 import { TableService } from '../../../table-management/services/table.service';
 import { Table } from '../../../table-management/types/table';
 
+type CartItem = OrderItem & { oldPrice?: number | null };
+
 @Component({
   selector: 'app-create-order',
   imports: [ReactiveFormsModule, CommonModule, FormsModule],
@@ -29,7 +31,7 @@ export class CreateOrder implements OnInit {
   searchName: string = '';
   isSearching: boolean = false;
   searchResults: Product[] = [];
-  orderItems: OrderItem[] = [];
+  orderItems: CartItem[] = [];
   productionLocations: { id: number; code: string; name: string }[] = [];
   availableTables: Table[] = [];
   includeServiceCharge: boolean = false;
@@ -278,12 +280,13 @@ export class CreateOrder implements OnInit {
       return;
     }
 
-    const newItem: OrderItem = {
+    const newItem: CartItem = {
       productId: product.id,
       code: product.code,
       name: product.name,
       quantity: 1,
       unitPrice: product.price,
+      oldPrice: product.oldPrice ?? null,
       total: product.price,
       serviceCharge: this.includeServiceCharge ? product.price * 0.1 : 0,
       observation: '',

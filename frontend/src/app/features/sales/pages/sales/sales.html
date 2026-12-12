@@ -143,7 +143,12 @@
                   <span class="text-xs">{{ item.type === 'SERVICE' ? '🛠️' : '🏷️' }}</span>
                   {{ item.name }}
                 </span>
-                <span class="text-text-muted">R$ {{ item.price }}</span>
+                <span class="text-text-muted">
+                  @if (item.oldPrice != null) {
+                    <span class="line-through text-xs mr-1">R$ {{ item.oldPrice }}</span>
+                  }
+                  R$ {{ item.price }}
+                </span>
               </li>
             }
           </ul>
@@ -199,7 +204,16 @@
                 <td class="px-3 py-2">
                   <span class="text-xs mr-1">{{ item.type === 'SERVICE' ? '🛠️' : '🏷️' }}</span>{{ item.name }}
                 </td>
-                <td class="px-3 py-2">R$ {{ item.price }}</td>
+                <td class="px-3 py-2">
+                  @if (item.oldPrice != null) {
+                    <div class="flex flex-col">
+                      <span class="text-xs text-text-muted line-through">R$ {{ item.oldPrice }}</span>
+                      <span class="text-danger font-semibold">R$ {{ item.price }}</span>
+                    </div>
+                  } @else {
+                    R$ {{ item.price }}
+                  }
+                </td>
                 <td class="px-3 py-2">{{ item.quantity }}</td>
                 <td class="px-3 py-2">R$ {{ (item.price * item.quantity).toFixed(2) }}</td>
                 <td class="px-3 py-2 text-center">

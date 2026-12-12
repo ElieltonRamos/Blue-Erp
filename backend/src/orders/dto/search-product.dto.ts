@@ -31,8 +31,16 @@ export class ProductResponseDto {
   @ApiProperty({ description: 'Nome do produto', example: 'Filé Mignon' })
   name: string;
 
-  @ApiProperty({ description: 'Preço de venda', example: 45.0 })
+  @ApiProperty({ description: 'Preço vigente (promocional, se a promoção estiver válida)', example: 45.0 })
   price: number;
+
+  @ApiProperty({
+    description: 'Preço original, só com promoção vigente. null = sem promoção',
+    example: 49.9,
+    type: Number,
+    nullable: true,
+  })
+  oldPrice: number | null;
 
   @ApiProperty({ description: 'Preço de custo', example: 30.0 })
   costPrice: number;

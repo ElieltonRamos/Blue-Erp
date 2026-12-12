@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Product, ProductType, Unit } from 'generated/prisma/client';
+import { resolveCurrentPrice } from 'src/common/utils/promotion';
 
 export class ProductResponseDto {
   @ApiProperty({ description: 'ID do produto', example: 1 })
@@ -14,8 +15,16 @@ export class ProductResponseDto {
   @ApiProperty({ description: 'Local de produção', example: 'Cozinha Principal', type: String, nullable: true })
   productionLocation: string | null;
 
-  @ApiProperty({ description: 'Preço de venda', example: 45.9 })
+  @ApiProperty({ description: 'Preço vigente (promocional, se a promoção estiver válida)', example: 45.9 })
   price: number;
+
+  @ApiProperty({
+    description: 'Preço original, só com promoção vigente. null = sem promoção',
+    example: 49.9,
+    type: Number,
+    nullable: true,
+  })
+  oldPrice: number | null;
 
   @ApiProperty({ description: 'Custo do produto', example: 25.0 })
   costPrice: number;
@@ -132,12 +141,15 @@ export class ProductResponseDto {
   @ApiProperty({ description: 'Data da última atualização', example: '2024-01-20T14:45:00.000Z' })
   updatedAt: Date;
 
-  constructor(product: Product) {
+  constructor(product: Product, now: Date = new Date()) {
+    const { price, oldPrice } = resolveCurrentPrice(product, now);
+
     this.id = product.id;
     this.name = product.name;
     this.code = product.code;
     this.productionLocation = product.productionLocation;
-    this.price = product.price.toNumber();
+    this.price = price;
+    this.oldPrice = oldPrice;
     this.costPrice = product.costPrice.toNumber();
     this.extraCosts = product.extraCosts.toNumber();
     this.ncm = product.ncm;

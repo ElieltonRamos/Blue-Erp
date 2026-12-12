@@ -1,5 +1,8 @@
 import { OptionGroupType, ProductType } from 'generated/prisma/enums';
 import { PublicCompany, PublicProduct, PublicProductGroupLink } from './online-menu.constants';
+import { isPromotionActive, resolveCurrentPrice } from 'src/common/utils/promotion';
+
+export { isPromotionActive, resolveCurrentPrice };
 
 // Funções puras (sem banco e sem relógio próprio): o "agora" sempre entra por parâmetro.
 
@@ -12,8 +15,6 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 type AddressSource = Pick<PublicCompany, 'street' | 'number' | 'complement' | 'neighborhood' | 'city' | 'state'>;
 
 type OpeningHourSource = PublicCompany['openingHours'][number];
-
-type PromotionSource = Pick<PublicProduct, 'price' | 'promoPrice' | 'promoStartsAt' | 'promoEndsAt'>;
 
 type StockSource = Pick<PublicProduct, 'id' | 'active' | 'productType' | 'quantity'>;
 
@@ -69,34 +70,6 @@ export function isWithinOpeningHours(hours: OpeningHourSource[], timezone: strin
 
     return (current - start + MINUTES_IN_WEEK) % MINUTES_IN_WEEK < duration;
   });
-}
-
-/**
- * Promoção vigente: preço, início e fim preenchidos e "agora" entre início e fim
- * (os dois extremos incluídos). Datas são instantes, então não depende de fuso.
- */
-export function isPromotionActive(product: PromotionSource, now: Date): boolean {
-  return (
-    product.promoPrice !== null &&
-    product.promoStartsAt !== null &&
-    product.promoEndsAt !== null &&
-    product.promoStartsAt.getTime() <= now.getTime() &&
-    now.getTime() <= product.promoEndsAt.getTime()
-  );
-}
-
-/**
- * Preço que o cliente paga e, só com promoção vigente, o preço original (oldPrice)
- * para exibir riscado.
- */
-export function resolveCurrentPrice(product: PromotionSource, now: Date): { price: number; oldPrice: number | null } {
-  const price = product.price.toNumber();
-
-  if (product.promoPrice !== null && isPromotionActive(product, now)) {
-    return { price: product.promoPrice.toNumber(), oldPrice: price };
-  }
-
-  return { price, oldPrice: null };
 }
 
 /**

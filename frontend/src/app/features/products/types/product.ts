@@ -19,6 +19,7 @@ export interface Product {
   code: string;
   productionLocation?: string;
   price: number;
+  oldPrice?: number | null;
   costPrice: number;
   extraCosts: number;
   ncm: string;

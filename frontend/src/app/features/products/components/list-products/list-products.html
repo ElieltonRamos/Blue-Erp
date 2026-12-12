@@ -273,9 +273,21 @@
 
               <!-- Venda -->
               <td class="py-4 px-4 text-right">
-                <span class="font-bold text-success">
-                  {{ formatCurrency(product.price) }}
-                </span>
+                @if (product.oldPrice != null) {
+                  <div class="flex flex-col items-end">
+                    <span class="text-xs text-text-muted line-through">
+                      {{ formatCurrency(product.oldPrice) }}
+                    </span>
+
+                    <span class="font-bold text-success">
+                      {{ formatCurrency(product.price) }}
+                    </span>
+                  </div>
+                } @else {
+                  <span class="font-bold text-success">
+                    {{ formatCurrency(product.price) }}
+                  </span>
+                }
               </td>
 
               <!-- Custo -->
