@@ -298,6 +298,16 @@ Frontend: `environment.ts` (`apiUrl`). Cardapio-web: `environment.ts` (`apiUrl`)
 - Composição (ficha técnica) não baixa matéria-prima automaticamente.
 - Comissão: `User.commissionRate` e, por item, em `DocumentItem`. `SaleItem` não tem comissão própria.
 
+### Preço e promoção do produto
+
+- `Product.price` no banco é sempre o **preço base**. `promoPrice`, `promoStartsAt` e `promoEndsAt` guardam a promoção.
+- A API de produtos (`/products`, `/products/code/:code`, `/products/:id`, respostas de `POST`/`PATCH` e das imagens) devolve `price` com o **preço vigente** (promocional, se a promoção estiver válida) e `oldPrice` com o preço base, **só com promoção vigente**. Sem promoção vigente, `oldPrice` é `null`.
+- Promoção vigente: `promoPrice`, início e fim preenchidos e "agora" entre início e fim (extremos incluídos). A regra está em `common/utils/promotion.ts` (`resolveCurrentPrice`) e é a mesma do cardápio online.
+- O front não decide a validade da promoção: usa `price` e, para o preço riscado, `oldPrice !== null`.
+- No cadastro de produto, o preço base é `oldPrice ?? price` (helper `basePrice`). Nunca gravar de volta o `price` lido da API sem passar por ele.
+- Pedido e venda aceitam o `unitPrice` enviado pelo front, gravado em cada item (itens lançados mantêm o preço da época).
+- Validação do cadastro: `promoPrice` menor que o preço base, início anterior ao fim, e preço, início e fim juntos ou nenhum.
+
 ### Fiscal (`fiscal-module/lib/`)
 
 XML (`xml/nfce-xml-builder.ts`) → assinatura A1 (`transport/nfe-signer.ts`, node-forge) → SEFAZ (`transport/nfe-sender.ts`, endpoints por UF em `nfe-endpoints.config.ts`) → parser (`nfe-response.parser.ts`) → DANFE PDF (`danfe/nfce-danfe-generator.ts`, pdf-lib).
@@ -361,6 +371,7 @@ O backend serve três frentes pelo `ServeStaticModule` (`app.module.ts`):
 8. **Mobile**: `BASE_URL` hardcoded/comentado em `build.gradle.kts`; configurar por ambiente.
 9. Frontend compilado é servido estaticamente pelo NestJS (`ServeStaticModule`, `public/frontend/browser`).
 10. **`PUBLIC_BASE_URL` deve ser o endereço público do backend** (não localhost), pois monta URLs de imagens/logo que o cardapio-web consome. Em dev com celular, use o IP da máquina ou tunnel HTTPS.
+11. **`price` na API não é o `price` do banco quando há promoção.** `oldPrice` não pode ir no body de `PATCH /products/:id` (o `ValidationPipe` rejeita campo extra com 400). Relatórios e margens que leem `Product.price` direto do banco usam o preço base; os que usam a resposta da API usam o vigente.
 
 # 📄 Licença
 
