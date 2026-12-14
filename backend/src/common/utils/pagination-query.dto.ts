@@ -11,11 +11,11 @@ export class PaginationQueryDto {
   @Min(1, { message: ValidationMessages.MIN('A página', 1) })
   page: number = 1;
 
-  @ApiPropertyOptional({ description: 'Itens por página', example: 10, default: 10, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({ description: 'Itens por página', example: 10, default: 10, minimum: 1, maximum: 500 })
   @IsOptional()
   @Type(() => Number)
   @IsInt({ message: ValidationMessages.IS_INT('O limite') })
   @Min(1, { message: ValidationMessages.MIN('O limite', 1) })
-  @Max(100, { message: ValidationMessages.MAX('O limite', 100) })
+  @Max(500, { message: ValidationMessages.MAX('O limite', 500) })
   limit: number = 10;
 }
