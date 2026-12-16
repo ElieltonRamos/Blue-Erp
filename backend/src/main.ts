@@ -4,7 +4,28 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
 import { version } from '../package.json';
 
+function assertPublicBaseUrl(): void {
+  const value = process.env.PUBLIC_BASE_URL;
+
+  if (!value) {
+    throw new Error('PUBLIC_BASE_URL não configurada');
+  }
+  if (value.endsWith('/')) {
+    throw new Error('PUBLIC_BASE_URL não pode terminar com barra');
+  }
+
+  try {
+    const { protocol } = new URL(value);
+    if (protocol !== 'http:' && protocol !== 'https:') {
+      throw new Error();
+    }
+  } catch {
+    throw new Error('PUBLIC_BASE_URL deve ser uma URL absoluta (http ou https)');
+  }
+}
+
 async function bootstrap() {
+  assertPublicBaseUrl();
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('api');
 
@@ -12,13 +33,7 @@ async function bootstrap() {
 
   app.enableCors();
 
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
 
   const packageVersion = version;
 
@@ -39,23 +54,16 @@ async function bootstrap() {
     'PRINTER_BAR',
     'PRINTER_COZINHA_DOM_JUAN',
     'MYSQLDUMP_PATH',
+    'PUBLIC_BASE_URL',
   ];
 
   console.log('=== Environment Variables ===');
   appEnvKeys.forEach((key) => {
     const value = process.env[key];
-    const isSensitive = ['PASSWORD', 'SECRET', 'TOKEN', 'KEY'].some((s) =>
-      key.includes(s),
-    );
-    console.log(
-      `${key}:`,
-      value ? (isSensitive ? '***' : value) : 'nao-identificado',
-    );
+    const isSensitive = ['PASSWORD', 'SECRET', 'TOKEN', 'KEY'].some((s) => key.includes(s));
+    console.log(`${key}:`, value ? (isSensitive ? '***' : value) : 'nao-identificado');
   });
-  console.log(
-    'PM2 instance:',
-    process.env.NODE_APP_INSTANCE ?? 'nao-identificado',
-  );
+  console.log('PM2 instance:', process.env.NODE_APP_INSTANCE ?? 'nao-identificado');
   console.log(`VERSAO SERVIDOR = ${packageVersion}`);
   console.log('=============================');
 

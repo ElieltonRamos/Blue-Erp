@@ -1,6 +1,7 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { ThemeService } from './core/services/theme.service';
+import { OnlineOrdersPollingService } from './features/orders/services/online-orders-polling.service';
 
 @Component({
   selector: 'app-root',
@@ -9,5 +10,9 @@ import { ThemeService } from './core/services/theme.service';
 })
 export class App {
   protected readonly title = signal('frontend');
-  constructor(private theme: ThemeService) {}
+  private readonly polling = inject(OnlineOrdersPollingService);
+
+  constructor(private theme: ThemeService) {
+    this.polling.start();
+  }
 }

@@ -1,9 +1,4 @@
-export const productionLocationOptions = [
-  'Cozinha Principal',
-  'Cozinha Secundária',
-  'Cozinha Terciaria',
-  'Bar',
-];
+export const productionLocationOptions = ['Cozinha Principal', 'Cozinha Secundária', 'Cozinha Terciaria', 'Bar'];
 
 export enum Unit {
   UN = 'UN',
@@ -24,6 +19,7 @@ export interface Product {
   code: string;
   productionLocation?: string;
   price: number;
+  oldPrice?: number | null;
   costPrice: number;
   extraCosts: number;
   ncm: string;
@@ -45,8 +41,16 @@ export interface Product {
   active: boolean;
   productType: ProductType;
   categoryId?: number;
-  createdAt: Date;
-  updatedAt: Date;
+  description: string | null;
+  imageUrl: string | null;
+  featured: boolean;
+  onlineVisible: boolean;
+  onlineSortOrder: number;
+  promoPrice: number | null;
+  promoStartsAt: string | null;
+  promoEndsAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ProductComposition {
@@ -126,6 +130,13 @@ export interface UpdateProductDTO {
   active?: boolean;
   productType?: ProductType;
   categoryId?: number;
+  description?: string | null;
+  featured?: boolean;
+  onlineVisible?: boolean;
+  onlineSortOrder?: number;
+  promoPrice?: number | null;
+  promoStartsAt?: string | null;
+  promoEndsAt?: string | null;
 }
 
 export interface UpdateCompositionDTO {
@@ -167,4 +178,5 @@ export interface FilterProductParams {
   active?: boolean;
   lowStock?: boolean;
   categoryId?: number;
+  onlineVisible?: boolean;
 }

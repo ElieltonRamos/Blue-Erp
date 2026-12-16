@@ -11,6 +11,8 @@ import { ProductionLocationsService } from '../../../users/services/location.ser
 import { TableService } from '../../../table-management/services/table.service';
 import { Table } from '../../../table-management/types/table';
 
+type CartItem = OrderItem & { oldPrice?: number | null };
+
 @Component({
   selector: 'app-create-order',
   imports: [ReactiveFormsModule, CommonModule, FormsModule],
@@ -29,10 +31,10 @@ export class CreateOrder implements OnInit {
   searchName: string = '';
   isSearching: boolean = false;
   searchResults: Product[] = [];
-  orderItems: OrderItem[] = [];
+  orderItems: CartItem[] = [];
   productionLocations: { id: number; code: string; name: string }[] = [];
   availableTables: Table[] = [];
-  includeServiceCharge: boolean = true;
+  includeServiceCharge: boolean = false;
 
   formCreateOrder = new FormGroup({
     type: new FormControl<'DINE_IN' | 'DELIVERY'>('DINE_IN', [Validators.required]),
@@ -270,9 +272,7 @@ export class CreateOrder implements OnInit {
               ...item,
               quantity: item.quantity + 1,
               total: (item.quantity + 1) * item.unitPrice,
-              serviceCharge: this.includeServiceCharge
-                ? (item.quantity + 1) * item.unitPrice * 0.1
-                : 0,
+              serviceCharge: this.includeServiceCharge ? (item.quantity + 1) * item.unitPrice * 0.1 : 0,
             }
           : item,
       );
@@ -280,12 +280,13 @@ export class CreateOrder implements OnInit {
       return;
     }
 
-    const newItem: OrderItem = {
+    const newItem: CartItem = {
       productId: product.id,
       code: product.code,
       name: product.name,
       quantity: 1,
       unitPrice: product.price,
+      oldPrice: product.oldPrice ?? null,
       total: product.price,
       serviceCharge: this.includeServiceCharge ? product.price * 0.1 : 0,
       observation: '',
@@ -310,9 +311,7 @@ export class CreateOrder implements OnInit {
   }
 
   updateObservation(productId: number, observation: string) {
-    this.orderItems = this.orderItems.map((item) =>
-      item.productId === productId ? { ...item, observation } : item,
-    );
+    this.orderItems = this.orderItems.map((item) => (item.productId === productId ? { ...item, observation } : item));
   }
 
   removeItem(productId: number) {
@@ -376,6 +375,7 @@ export class CreateOrder implements OnInit {
         });
 
         this.orderItems = [];
+        this.includeServiceCharge = false;
         this.searchCode = '';
         this.searchName = '';
         this.searchResults = [];

@@ -1,4 +1,4 @@
-import { Component, inject, ElementRef, ViewChild, afterNextRender, computed } from '@angular/core';
+import { Component, inject, ElementRef, ViewChild, afterNextRender, computed, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { alertLoading, closeLoading } from '../../../shared/alerts/custom-alerts';
 import { Router } from '@angular/router';
@@ -9,7 +9,8 @@ import { version } from '../../../../../package.json';
 import { ThemeService } from '../../../core/services/theme.service';
 import { CompanyService } from '../../company/services/company.service';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { catchError, map, of } from 'rxjs';
+import { catchError, of } from 'rxjs';
+import { environment } from '../../../core/services/environment';
 
 @Component({
   selector: 'app-login',
@@ -43,20 +44,44 @@ export class Login {
     localStorage.removeItem('token');
   }
 
-  private businessType = toSignal(
-    this.companyService.getBusinessType().pipe(
-      map(({ businessType }) => businessType),
-      catchError(() => of(null)),
-    ),
-    { initialValue: undefined },
-  );
+  private companyInfo = toSignal(this.companyService.getBusinessType().pipe(catchError(() => of(null))), {
+    initialValue: undefined,
+  });
 
-  loaded = computed(() => this.businessType() !== undefined);
-  private isPdv = computed(() => this.businessType() === 'PDV');
+  loaded = computed(() => this.companyInfo() !== undefined);
+  private isPdv = computed(() => this.companyInfo()?.businessType === 'PDV');
   logo = computed(() => (this.isPdv() ? 'blue-pdv.png' : 'blue-erp.png'));
   productName = computed(() => (this.isPdv() ? 'Blue PDV' : 'Blue ERP'));
+
+  private lastError = signal<string | null>(null);
   focusPassword() {
     this.passwordInput.nativeElement.focus();
+  }
+
+  async openSupport() {
+    const company = this.companyInfo();
+    const username = this.form.value.username?.trim();
+
+    const lines = [
+      `Olá, preciso de ajuda para acessar o ${this.productName()}.`,
+      '',
+      company?.tradeName ? `Empresa: ${company.tradeName}` : null,
+      company?.cnpj ? `CNPJ: ${company.cnpj}` : null,
+      username ? `Usuário: ${username}` : null,
+      `Versão: ${this.version}`,
+      `Data/hora: ${new Date().toLocaleString('pt-BR')}`,
+      (window as any).__TAURI_OFFLINE__ ? 'Conexão com o servidor: offline' : null,
+      this.lastError() ? `Último erro: ${this.lastError()}` : null,
+    ].filter((l) => l !== null);
+
+    const url = `https://wa.me/${environment.supportWhatsapp}?text=${encodeURIComponent(lines.join('\n'))}`;
+
+    if ('__TAURI_INTERNALS__' in window) {
+      const { openUrl } = await import('@tauri-apps/plugin-opener');
+      await openUrl(url);
+    } else {
+      window.open(url, '_blank', 'noopener');
+    }
   }
 
   onSubmit() {
@@ -91,11 +116,9 @@ export class Login {
         closeLoading();
         localStorage.removeItem('token');
 
-        if (err.status === 0) {
-          this.notification.error('Servidor indisponível');
-        } else {
-          this.notification.error(err.error?.message || 'Credenciais inválidas');
-        }
+        const message = err.status === 0 ? 'Servidor indisponível' : err.error?.message || 'Credenciais inválidas';
+        this.lastError.set(message);
+        this.notification.error(message);
 
         this.form.reset();
       },

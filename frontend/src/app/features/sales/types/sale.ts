@@ -165,6 +165,7 @@ export interface CartItem {
   code: string;
   name: string;
   price: number;
+  oldPrice?: number | null;
   quantity: number;
   type: CartItemType;
 }
