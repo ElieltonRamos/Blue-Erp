@@ -8,6 +8,7 @@ import * as mariadb from 'mariadb';
 import { dumpDatabase } from './database-dump';
 import { runSeeds } from './database-seed';
 import { runCompanyMenu } from './database-company';
+import { runUserMenu } from './database-user';
 
 // ============================================
 // CONFIGURAÇÃO DO BANCO
@@ -130,13 +131,7 @@ async function createDatabase(): Promise<void> {
   console.log('\n📦 Criando banco de dados...\n');
   await ensureDatabaseExists();
 
-  const conn = await mariadb.createConnection({
-    host: dbConfig.host,
-    user: dbConfig.user,
-    password: dbConfig.password,
-    database: dbConfig.database,
-    port: dbConfig.port,
-  });
+  const conn = await mariadb.createConnection(dbConfig);
 
   try {
     await conn.query('SELECT 1');
@@ -217,13 +212,7 @@ async function runMigrations(): Promise<void> {
 // ============================================
 
 async function dropAllTables(): Promise<void> {
-  const conn = await mariadb.createConnection({
-    host: dbConfig.host,
-    user: dbConfig.user,
-    password: dbConfig.password,
-    database: dbConfig.database,
-    port: dbConfig.port,
-  });
+  const conn = await mariadb.createConnection(dbConfig);
 
   try {
     await conn.query('SET FOREIGN_KEY_CHECKS = 0');
@@ -273,13 +262,7 @@ async function showStatus(): Promise<void> {
 
   let dbOnline = false;
   try {
-    const conn = await mariadb.createConnection({
-      host: dbConfig.host,
-      user: dbConfig.user,
-      password: dbConfig.password,
-      database: dbConfig.database,
-      port: dbConfig.port,
-    });
+    const conn = await mariadb.createConnection(dbConfig);
 
     dbOnline = true;
     await ensureMigrationsTable(conn);
@@ -463,7 +446,8 @@ function showMenu(): void {
   console.log('║  6 - Fazer backup                      ║');
   console.log('║  7 - Restaurar backup (backup.sql)     ║');
   console.log('║  8 - Mudar tipo de Empresa             ║');
-  console.log('║  9 - Sair                              ║');
+  console.log('║  9 - Usuários (criar / alterar senha)  ║');
+  console.log('║  10 - Sair                             ║');
   console.log('╚════════════════════════════════════════╝\n');
 }
 
@@ -525,11 +509,14 @@ async function main(): Promise<void> {
           await runCompanyMenu(dbConfig);
           break;
         case '9':
+          await runUserMenu(dbConfig);
+          break;
+        case '10':
           console.log('\n👋 Até logo!\n');
           process.exit(0);
           break;
         default:
-          console.log('\n❌ Opção inválida! Escolha de 1 a 9.\n');
+          console.log('\n❌ Opção inválida! Escolha de 1 a 10.\n');
       }
     } catch (err) {
       console.error('\n❌ Erro:', err instanceof Error ? err.message : err);

@@ -32,7 +32,7 @@ export const MENUS_BY_BUSINESS_TYPE: Record<BusinessType, string[]> = {
 
 const BUSINESS_TYPE_OPTIONS: BusinessType[] = ['PDV', 'RESTAURANTE', 'OFICINA', 'VAREJO', 'DELIVERY'];
 
-function ask(question: string): Promise<string> {
+export function ask(question: string): Promise<string> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 
   return new Promise((resolve) => {
@@ -43,7 +43,7 @@ function ask(question: string): Promise<string> {
   });
 }
 
-function askHidden(question: string): Promise<string> {
+export function askHidden(question: string): Promise<string> {
   let muted = false;
 
   const output = new Writable({
@@ -65,7 +65,7 @@ function askHidden(question: string): Promise<string> {
   });
 }
 
-async function askValid(question: string, validate: (value: string) => string | null, hidden = false): Promise<string> {
+export async function askValid(question: string, validate: (value: string) => string | null, hidden = false): Promise<string> {
   while (true) {
     const value = hidden ? await askHidden(question) : await ask(question);
     const error = validate(value);
@@ -74,7 +74,7 @@ async function askValid(question: string, validate: (value: string) => string | 
   }
 }
 
-async function askPassword(): Promise<string> {
+export async function askPassword(): Promise<string> {
   while (true) {
     const password = await askValid(
       '   Senha (mínimo 6 caracteres): ',

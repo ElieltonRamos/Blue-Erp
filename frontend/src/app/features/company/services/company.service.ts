@@ -11,6 +11,12 @@ export type CompanyUpdate = Partial<Company> & {
   nfceCscId?: string;
 };
 
+export type BusinessTypeInfo = {
+  businessType: Company['businessType'] | null;
+  tradeName: string | null;
+  cnpj: string | null;
+};
+
 @Injectable({
   providedIn: 'root',
 })
@@ -56,7 +62,7 @@ export class CompanyService {
   }
 
   getBusinessType() {
-    return this.client.get<{ businessType: Company['businessType'] | null }>(`${this.apiUrl}/company/business-type`);
+    return this.client.get<BusinessTypeInfo>(`${this.apiUrl}/company/business-type`);
   }
 
   importIbptFromCsv(file: File) {

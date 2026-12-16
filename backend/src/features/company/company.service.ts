@@ -2,10 +2,10 @@
 import { BadRequestException, ConflictException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { promises as fs } from 'fs';
 import path from 'path';
-import { BusinessType } from 'generated/prisma/enums.js';
 import { PrismaService } from '../../common/database/prisma.service.js';
 import { CompanyResponseDto } from './dto/company-response.dto.js';
 import { UpdateCompanyDto } from './dto/update-company.dto.js';
+import { BusinessTypeResponseDto } from './dto/business-type-response.dto.js';
 
 export const COMPANY_ID = 1;
 
@@ -291,8 +291,16 @@ export class CompanyService {
     }
   }
 
-  async getBusinessType(): Promise<{ businessType: BusinessType | null }> {
-    const company = await this.prisma.client.company.findUnique({ where: { id: COMPANY_ID }, select: { businessType: true } });
-    return { businessType: company?.businessType ?? null };
+  async getBusinessType(): Promise<BusinessTypeResponseDto> {
+    const company = await this.prisma.client.company.findUnique({
+      where: { id: COMPANY_ID },
+      select: { businessType: true, tradeName: true, cnpj: true },
+    });
+
+    return new BusinessTypeResponseDto({
+      businessType: company?.businessType ?? null,
+      tradeName: company?.tradeName ?? null,
+      cnpj: company ? this.formatCnpj(company.cnpj) : null,
+    });
   }
 }
