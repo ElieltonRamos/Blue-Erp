@@ -25,6 +25,7 @@ data class ProductResponse(
     val name: String,
     val code: String,
     val price: Double,
+    val oldPrice: Double? = null,
     val unit: String,
     val active: Boolean,
     val quantity: Double? = null,

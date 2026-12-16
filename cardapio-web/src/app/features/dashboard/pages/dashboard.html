@@ -1,0 +1,344 @@
+<!-- Card de produto (lista e carrossel) -->
+<ng-template #productCard let-product let-compact="compact">
+  <button
+    type="button"
+    class="flex gap-3 rounded-lg border border-border p-3 text-left shadow-card"
+    [class]="compact ? 'w-42.5 shrink-0 flex-col-reverse' : 'w-full'"
+    [class.bg-surface]="product.available"
+    [class.bg-disabled-bg]="!product.available"
+    [class.text-disabled-text]="!product.available"
+    [class.opacity-70]="!product.available"
+    [class.cursor-not-allowed]="!product.available"
+    [disabled]="!product.available"
+    (click)="openDetail(product)"
+  >
+    <div class="flex min-w-0 flex-1 flex-col gap-1">
+      <h3
+        class="line-clamp-2 font-semibold"
+        [class.text-text-primary]="product.available"
+        [class.text-lg]="!compact"
+        [class.text-sm]="compact"
+      >
+        {{ product.name }}
+      </h3>
+
+      @if (!product.available) {
+        <p class="text-xs font-semibold text-text-muted">Indisponível</p>
+      }
+
+      @if (product.description) {
+        <p class="line-clamp-2 text-sm text-text-muted">{{ product.description }}</p>
+      }
+
+      <p class="mt-auto pt-1 text-sm font-semibold">
+        @if (startingPrice(product); as fromPrice) {
+          <span class="text-text-primary">A partir de </span>
+          <span [class.text-accent]="product.available">
+            {{ fromPrice | currency: 'BRL' : 'symbol' : '1.2-2' : 'pt-BR' }}
+          </span>
+        } @else {
+          @if (product.oldPrice !== null) {
+            <span class="mr-1 font-normal text-text-muted line-through">
+              {{ product.oldPrice | currency: 'BRL' : 'symbol' : '1.2-2' : 'pt-BR' }}
+            </span>
+          }
+          <span [class.text-accent]="product.available">
+            {{ product.price | currency: 'BRL' : 'symbol' : '1.2-2' : 'pt-BR' }}
+          </span>
+        }
+      </p>
+    </div>
+
+    @if (product.imageUrl) {
+      <img
+        [src]="product.imageUrl"
+        [alt]="product.name"
+        loading="lazy"
+        class="shrink-0 rounded-lg object-cover"
+        [class]="compact ? 'h-30 w-full' : 'size-28'"
+      />
+    }
+  </button>
+</ng-template>
+
+@if (loading()) {
+  <p class="p-6 text-center text-text-secondary">Carregando o cardápio…</p>
+} @else if (error(); as message) {
+  <div class="flex flex-col items-center gap-3 p-6 text-center">
+    <p class="text-text-secondary">{{ message }}</p>
+    <button
+      type="button"
+      class="rounded bg-accent px-6 py-3 text-on-accent hover:bg-accent-hover"
+      (click)="load()"
+    >
+      Tentar novamente
+    </button>
+  </div>
+} @else if (menu(); as menu) {
+  @if (!menu.store.isOpen) {
+    <div
+      role="status"
+      class="mx-3 mt-5 rounded border border-notice-border bg-notice-bg p-3 text-center text-sm"
+    >
+      @if (menu.store.ordersPaused) {
+        <p class="font-semibold">Pedidos pausados no momento</p>
+      } @else {
+        <p class="font-semibold">Loja fechada no momento</p>
+        <p class="text-text-secondary">Horário de hoje: {{ todayHours() }}</p>
+      }
+    </div>
+  }
+
+  <!-- Cabeçalho da loja -->
+  <header class="mx-3 mt-5 rounded-lg border border-border bg-surface shadow-header">
+    <div class="flex items-center justify-between gap-3 px-4 py-3">
+      <div class="flex min-w-0 items-center gap-3">
+        @if (menu.store.logoUrl && !logoFailed()) {
+          <img
+            [src]="menu.store.logoUrl"
+            [alt]="'Logo de ' + menu.store.name"
+            class="size-10 shrink-0 rounded-full border border-border bg-surface object-contain"
+            (error)="logoFailed.set(true)"
+          />
+        }
+        <h1 class="min-w-0 text-base font-semibold">{{ menu.store.name }}</h1>
+      </div>
+
+      <a
+        routerLink="/informacoes"
+        class="inline-flex shrink-0 items-center gap-2 rounded border border-border bg-surface p-2 text-xs font-semibold hover:bg-surface-hover"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          class="size-4"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="16" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12.01" y2="8" />
+        </svg>
+        Informações
+      </a>
+    </div>
+
+    <div class="flex flex-col gap-3 border-t border-border px-4 py-3 text-sm text-text-secondary">
+      <p class="flex items-start gap-2">
+        <svg
+          viewBox="0 0 24 24"
+          class="mt-0.5 size-4 shrink-0"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+          <circle cx="12" cy="10" r="3" />
+        </svg>
+        <span>{{ menu.store.address }}</span>
+      </p>
+
+      <p class="flex items-center gap-2">
+        <svg
+          viewBox="0 0 24 24"
+          class="size-4 shrink-0"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12 6 12 12 16 14" />
+        </svg>
+        <span>Hoje: {{ todayHours() }}</span>
+        <span
+          class="inline-flex items-center gap-1.5"
+          [class.text-success]="!menu.store.ordersPaused && menu.store.isOpen"
+          [class.text-danger]="menu.store.ordersPaused || !menu.store.isOpen"
+        >
+          <span
+            class="size-2.5 rounded-full"
+            [class.bg-success]="!menu.store.ordersPaused && menu.store.isOpen"
+            [class.bg-danger]="menu.store.ordersPaused || !menu.store.isOpen"
+          ></span>
+          {{
+            menu.store.ordersPaused ? 'Pedidos pausados' : menu.store.isOpen ? 'Aberto' : 'Fechado'
+          }}
+        </span>
+      </p>
+
+      @if (deliveryTime(); as time) {
+        <p class="flex items-center gap-2">
+          <svg
+            viewBox="0 0 24 24"
+            class="size-4 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="18.5" cy="17.5" r="3.5" />
+            <circle cx="5.5" cy="17.5" r="3.5" />
+            <circle cx="15" cy="5" r="1" />
+            <path d="M12 17.5V14l-3-3 4-3 2 3h2" />
+          </svg>
+          <span>Entrega: {{ time }}</span>
+        </p>
+      }
+
+      @if (takeoutTime(); as time) {
+        <p class="flex items-center gap-2">
+          <svg
+            viewBox="0 0 24 24"
+            class="size-4 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+            <path d="M3 6h18" />
+            <path d="M16 10a4 4 0 0 1-8 0" />
+          </svg>
+          <span>Retirada: {{ time }}</span>
+        </p>
+      }
+    </div>
+  </header>
+
+  @if (lastOrderId(); as orderId) {
+    <a
+      [routerLink]="['/pedido', orderId]"
+      class="mx-3 mt-4 flex items-center justify-between rounded-lg border border-accent bg-accent-soft px-4 py-3 text-sm font-semibold text-accent"
+    >
+      <span>Acompanhar pedido</span>
+      <svg
+        viewBox="0 0 24 24"
+        class="size-4"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M9 18l6-6-6-6" />
+      </svg>
+    </a>
+  }
+
+  <!-- Navegação de categorias -->
+  <div class="sticky top-0 z-10 mt-4 border-b border-border-subtle bg-surface px-3 py-3">
+    <nav class="no-scrollbar relative overflow-x-auto" aria-label="Categorias">
+      <ul class="flex w-max gap-2">
+        @for (category of visibleCategories(); track category.id) {
+          <li>
+            <button
+              type="button"
+              [id]="'nav-category-' + category.id"
+              class="whitespace-nowrap rounded-full px-6 py-3 text-base"
+              [class.bg-accent]="category.id === activeCategoryId()"
+              [class.text-on-accent]="category.id === activeCategoryId()"
+              [class.font-semibold]="category.id === activeCategoryId()"
+              [class.bg-surface-alt]="category.id !== activeCategoryId()"
+              [class.text-text-primary]="category.id !== activeCategoryId()"
+              [attr.aria-current]="category.id === activeCategoryId() ? 'true' : null"
+              (click)="scrollToCategory(category.id)"
+            >
+              {{ category.name }}
+            </button>
+          </li>
+        }
+      </ul>
+    </nav>
+  </div>
+
+  <!-- Busca -->
+  <div class="px-3 pt-3">
+    <label
+      class="flex h-10 items-center gap-2 rounded border border-border bg-surface px-4 focus-within:border-accent"
+    >
+      <svg viewBox="0 0 512 512" class="size-4 shrink-0 fill-accent" aria-hidden="true">
+        <path
+          d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352a144 144 0 1 0 0-288 144 144 0 1 0 0 288z"
+        />
+      </svg>
+      <input
+        type="search"
+        class="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
+        placeholder="Pesquisar"
+        [value]="search()"
+        (input)="search.set($any($event.target).value)"
+      />
+    </label>
+  </div>
+
+  <!-- Destaques -->
+  @if (!search() && featured().length) {
+    <section aria-labelledby="featured-title">
+      <h2 id="featured-title" class="mx-3 mt-5 mb-3 text-3xl font-semibold text-text-primary">
+        Promoção
+      </h2>
+
+      <div class="no-scrollbar flex gap-2 overflow-x-auto px-3 pb-1">
+        @for (product of featured(); track product.id) {
+          <ng-container
+            [ngTemplateOutlet]="productCard"
+            [ngTemplateOutletContext]="{ $implicit: product, compact: true }"
+          />
+        }
+      </div>
+    </section>
+  }
+
+  <!-- Categorias e produtos -->
+  @for (category of visibleCategories(); track category.id) {
+    <section [id]="'category-' + category.id" class="scroll-mt-20">
+      <h2 class="mx-3 mt-5 mb-3 text-3xl font-semibold text-text-primary">
+        {{ category.name }}
+      </h2>
+
+      <div class="flex flex-col gap-2 px-3">
+        @for (product of category.products; track product.id) {
+          <ng-container
+            [ngTemplateOutlet]="productCard"
+            [ngTemplateOutletContext]="{ $implicit: product, compact: false }"
+          />
+        }
+      </div>
+    </section>
+  } @empty {
+    <p class="p-6 text-center text-text-secondary">Nenhum item encontrado.</p>
+  }
+
+  <!-- Rodapé -->
+  <footer class="mt-10 border-t border-border-subtle bg-surface-hover px-3 pt-6 pb-24 text-center">
+    <p class="text-xs text-text-muted">Desenvolvido por</p>
+    <p class="mt-1 text-lg font-semibold text-text-secondary">Grupo Sae</p>
+
+    <button
+      type="button"
+      class="mt-4 rounded-full border border-border bg-surface px-5 py-2 text-sm font-semibold text-text-secondary hover:bg-surface-hover"
+      (click)="about.open()"
+    >
+      Crie seu cardápio
+    </button>
+
+    <p class="mt-5 text-xs text-text-muted">© {{ year }} Grupo Sae Soluções Empresariais</p>
+  </footer>
+
+  <app-about-modal #about ctaUrl="https://COLOQUE-A-URL-AQUI" />
+  <app-product-detail [store]="menu.store" />
+  <app-cart-bar />
+}

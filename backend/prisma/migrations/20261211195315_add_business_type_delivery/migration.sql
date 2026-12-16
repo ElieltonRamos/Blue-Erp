@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE `companies` MODIFY `business_type` ENUM('RESTAURANTE', 'OFICINA', 'VAREJO', 'PDV', 'DELIVERY') NOT NULL DEFAULT 'PDV';

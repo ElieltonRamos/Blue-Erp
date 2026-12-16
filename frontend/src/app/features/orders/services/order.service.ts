@@ -12,6 +12,7 @@ import {
   AddOrderItemsDto,
   RemoveOrderItemsDto,
   UpdateServiceChargeDto,
+  OnlineOrderStatus,
 } from '../types/order';
 import { FilterProductParams, Product } from '../../products/types/product';
 import { PaginatedResponse } from '../../../core/guards/types/paginator';
@@ -35,10 +36,8 @@ export class OrderService {
     if (filters) {
       if (filters.searchName) params = params.set('searchName', filters.searchName);
       if (filters.searchTable) params = params.set('searchTable', filters.searchTable);
-      if (filters.searchWaiterOpen)
-        params = params.set('searchWaiterOpen', filters.searchWaiterOpen);
-      if (filters.searchWaiterClose)
-        params = params.set('searchWaiterClose', filters.searchWaiterClose);
+      if (filters.searchWaiterOpen) params = params.set('searchWaiterOpen', filters.searchWaiterOpen);
+      if (filters.searchWaiterClose) params = params.set('searchWaiterClose', filters.searchWaiterClose);
       if (filters.status) params = params.set('status', filters.status);
       if (filters.type) params = params.set('type', filters.type);
       if (filters.startDate) params = params.set('startDate', filters.startDate);
@@ -74,8 +73,8 @@ export class OrderService {
     return this.client.post<Order>(`${this.apiUrl}/${id}/reopen`, {});
   }
 
-  cancelOrder(id: number): Observable<Order> {
-    return this.client.patch<Order>(`${this.apiUrl}/${id}/cancel`, {});
+  cancelOrder(id: number, reason?: string): Observable<Order> {
+    return this.client.patch<Order>(`${this.apiUrl}/${id}/cancel`, { reason });
   }
 
   getByCode(code: string): Observable<Product> {
@@ -99,8 +98,7 @@ export class OrderService {
     if (filters?.productType) params = params.set('productType', filters.productType);
     if (filters?.unit) params = params.set('unit', filters.unit);
     if (filters?.active !== undefined) params = params.set('active', filters.active.toString());
-    if (filters?.lowStock !== undefined)
-      params = params.set('lowStock', filters.lowStock.toString());
+    if (filters?.lowStock !== undefined) params = params.set('lowStock', filters.lowStock.toString());
     if (filters?.categoryId) params = params.set('categoryId', filters.categoryId.toString());
 
     return this.client.get<PaginatedResponse<Product>>(this.productsApiUrl, { params });
@@ -112,5 +110,9 @@ export class OrderService {
 
   reprint(orderId: number, data: ReprintOrderDto): Observable<void> {
     return this.client.post<void>(`${this.apiUrl}/${orderId}/reprint`, data);
+  }
+
+  updateOnlineStatus(id: number, status: OnlineOrderStatus): Observable<Order> {
+    return this.client.patch<Order>(`${this.apiUrl}/${id}/online-status`, { status });
   }
 }

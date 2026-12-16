@@ -3,12 +3,12 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { UsersModule } from './users/users.module';
-import { PrismaModule } from './database/prisma.module';
+import { PrismaModule } from './common/database/prisma.module';
 import { ClientsModule } from './clients/clients.module';
 import { IbptModule } from './ibpt/ibpt.module';
 import { ExpensesModule } from './expenses/expenses.module';
 import { PrimaryMaterialsModule } from './primary-materials/primary-materials.module';
-import { ProductsModule } from './products/products.module';
+import { ProductsModule } from './features/products/products.module';
 import { OrdersModule } from './orders/orders.module';
 import { OrderProductionModule } from './order-production/order-production.module';
 import { ProductionLocationsModule } from './production-locations/production-locations.module';
@@ -18,7 +18,7 @@ import { ReportsModule } from './reports/reports.module';
 import { LicenseSystemModule } from './license-system/license-system.module';
 import { LicenseSystemService } from './license-system/license-system.service';
 import { FiscalModule } from './features/fiscal-module/fiscal.module';
-import { CategoryProductModule } from './category-product/category-product.module';
+import { CategoryModule } from './features/category/category.module';
 import { PrinterModule } from './printer/printer.module';
 import { TelegramModule } from './telegram/telegram.module';
 import { CompanyModule } from './features/company/company.module';
@@ -28,6 +28,9 @@ import { DocumentModule } from './features/document/document.module';
 import { PurchaseModule } from './features/purchase/purchase.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
+import { UploadsModule } from './common/uploads/uploads.module';
+import { OptionGroupModule } from './features/option-group/option-group.module';
+import { OnlineMenuModule } from './features/online-menu/online-menu.module';
 
 // ScheduleModule.forRoot(): registra o scheduler global do NestJS (@nestjs/schedule).
 // Só pode existir 1x na aplicação — habilita o decorator @Cron nos providers
@@ -42,11 +45,20 @@ import { join } from 'path';
 
 @Module({
   imports: [
-    ServeStaticModule.forRoot({
-      rootPath: join(process.cwd(), 'public', 'frontend', 'browser'),
-      exclude: ['/api/{*any}'],
-    }),
+    ServeStaticModule.forRoot(
+      {
+        rootPath: join(process.cwd(), 'public', 'frontend', 'browser'),
+        exclude: ['/api/{*any}', '/uploads/{*any}', '/cardapio', '/cardapio/{*any}'],
+      },
+      { rootPath: join(process.cwd(), 'public', 'cardapio-web', 'browser'), serveRoot: '/cardapio', exclude: ['/api/{*any}'] },
+      {
+        rootPath: join(process.cwd(), 'uploads'),
+        serveRoot: '/uploads',
+        serveStaticOptions: { index: false, fallthrough: false },
+      },
+    ),
     ScheduleModule.forRoot(),
+    UploadsModule,
     UsersModule,
     PrismaModule,
     CompanyModule,
@@ -63,13 +75,15 @@ import { join } from 'path';
     ReportsModule,
     LicenseSystemModule,
     FiscalModule,
-    CategoryProductModule,
+    CategoryModule,
     PrinterModule,
     TelegramModule,
     CatalogServiceModule,
     AssetModule,
     DocumentModule,
     PurchaseModule,
+    OptionGroupModule,
+    OnlineMenuModule,
   ],
   controllers: [AppController],
   providers: [AppService, LicenseSystemService],
